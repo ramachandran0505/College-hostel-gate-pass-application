@@ -43,7 +43,7 @@ Stores all system accounts across the 4 roles.
 | Field | Type | Constraints / Notes |
 | :--- | :--- | :--- |
 | `_id` | `ObjectId` | Primary Key |
-| `role` | `String` | Enum: `ADMIN`, `STUDENT`, `WARDEN`, `GUARD`; required |
+| `role` | `String` | Enum: `ADMIN`, `STUDENT`, `WARDEN`, `SECURITY_GUARD`; required |
 | `fullName` | `String` | Trimmed, 2–100 chars, required |
 | `email` | `String` | Lowercase, unique index, required |
 | `institutionalId` | `String` | Roll Number / Staff ID; uppercase, unique index, required |
@@ -52,10 +52,12 @@ Stores all system accounts across the 4 roles.
 | `emergencyContactPhone` | `String` | Required for `STUDENT` |
 | `department` | `String` | Optional (e.g., MCA, B.Tech) |
 | `profilePhotoUrl` | `String` | Optional verified avatar URL |
-| `passwordHash` | `String` | `select: false`, Argon2id/bcrypt hash |
+| `passwordHash` | `String` | `select: false`, Argon2id hash |
+| `mustChangePassword` | `Boolean` | Default `false`; `true` enforces password change on first login |
 | `status` | `String` | Enum: `ACTIVE`, `SUSPENDED`, `INACTIVE`; default `ACTIVE` |
-| `tokenVersion` | `Number` | Integer `>= 0`, incremented on global logout / password reset |
+| `tokenVersion` | `Number` | Integer `>= 0`, incremented on global logout / password change / deactivation |
 | `lastLoginAt` | `Date` | Optional |
+| `deactivatedAt` | `Date \| null` | Optional timestamp when soft-deactivated/suspended |
 | `createdAt`, `updatedAt` | `Date` | Mongoose `timestamps: true` |
 
 **Indexes**: `{ email: 1 }` (unique), `{ institutionalId: 1 }` (unique), `{ role: 1, status: 1 }`.
@@ -64,12 +66,13 @@ Stores all system accounts across the 4 roles.
 
 ### 3.2 `hostels`, `blocks`, `rooms`
 
-#### `hostels`
-- `_id`, `name` (unique), `code` (unique uppercase, e.g., `BH1`, `GH2`), `genderPolicy` (`BOYS`, `GIRLS`, `COED`), `gateCount` (number >= 1), `isActive` (boolean), timestamps.
+#### `hostels` *(Implemented in Phase 2)*
+- `_id`, `name` (unique), `code` (unique uppercase, e.g., `SYN_BH1`), `genderPolicy` (`BOYS`, `GIRLS`, `COED`), `gateCount` (number >= 1), `isActive` (boolean), timestamps.
+- **Indexes**: `{ name: 1 }` (unique), `{ code: 1 }` (unique), `{ isActive: 1 }`.
 
-#### `blocks`
+#### `blocks` *(Implemented in Phase 2)*
 - `_id`, `hostelId` (ref `Hostel`, required), `name` (e.g., `Block A`), `code` (e.g., `A`), `floors` (number), `isActive` (boolean), timestamps.
-- **Indexes**: `{ hostelId: 1, code: 1 }` (unique).
+- **Indexes**: `{ hostelId: 1, code: 1 }` (unique), `{ hostelId: 1, isActive: 1 }`.
 
 #### `rooms` & Occupancy Rules
 - `_id`, `hostelId` (ref `Hostel`), `blockId` (ref `Block`), `roomNumber` (string), `floor` (number), `capacity` (number >= 1), `currentOccupancy` (number >= 0), `isActive` (boolean), timestamps.
@@ -96,10 +99,13 @@ Tracks current and historical student room assignments (never hard-deleted).
 | `allocatedAt` | `Date` | Default `now` |
 | `releasedAt` | `Date` | Nullable |
 | `allocatedBy` | `ObjectId` | Ref `User` (Admin) |
+| `releasedBy` | `ObjectId \| null` | Ref `User` (Admin), nullable |
 
 **Indexes**:
 - Partial unique index `{ studentId: 1 }` where `{ isActive: true }` — guarantees a student has **at most one active room allocation**.
-- `{ hostelId: 1, isActive: 1 }`.
+- `{ hostelId: 1, isActive: 1 }`, `{ roomId: 1, isActive: 1 }`, `{ studentId: 1, allocatedAt: -1 }`.
+
+> **Phase 2 Note**: Models implemented and verified in Phase 2 are `User`, `RefreshToken`, `Hostel`, `Block`, `Room`, `StudentAllocation`, `WardenAssignment`, `GatePassRule`, and `AuditLog` (`apps/api/src/models/`). Transaction-safe allocation/reassignment, capacity guards (`updateRoomCapacity`, `deactivateRoom`, `computeHostelOccupancy`), and JSONL fallback recovery for `AuditLog` (`recordAuditEvent` / `replayAuditFallbackJournal`) are active in `allocation.service.ts` and `audit.service.ts`. `GatePass`, `DeviceToken`, and `Notification` collections (`3.6` and parts of `3.7`) arrive in **Phase 3**.
 
 ---
 
@@ -142,7 +148,7 @@ Per-hostel (or global fallback `hostelId: null`) operational policy.
 
 ---
 
-### 3.6 `gatepasses`
+### 3.6 `gatepasses` *(Planned Phase 3)*
 Core operational document storing the 8-state gate pass lifecycle.
 
 | Field | Type | Constraints / Notes |
@@ -192,7 +198,7 @@ Core operational document storing the 8-state gate pass lifecycle.
 
 ### 3.7 `refreshtokens`, `devicetokens`, `notifications`, `auditlogs`
 
-1. **`refreshtokens`**: `_id`, `userId`, `tokenHash` (unique SHA-256), `familyId`, `deviceId`, `expiresAt` (TTL index `{ expiresAt: 1 }, expireAfterSeconds: 0`), `revokedAt`, `revokedReason`, `replacedByTokenHash`.
-2. **`devicetokens`**: `_id`, `userId`, `expoPushToken` (unique), `platform` (`"android"`), `deviceName`, `isActive`, `lastSeenAt` (inactive tokens pruned after 60 days).
-3. **`notifications`**: `_id`, `userId`, `type`, `title`, `body`, `data` (mixed `{ passId, status }`), `isRead`, `readAt`, `createdAt` (90-day retention TTL/archival). Index: `{ userId: 1, isRead: 1, createdAt: -1 }`.
-4. **`auditlogs`**: `_id`, `actorId` (nullable for failed logins), `actorRole`, `action` (e.g., `PASS_APPROVED`, `QR_EXIT_VERIFIED`, `QR_DUPLICATE_ATTEMPT`, `MANUAL_FALLBACK_EXIT`, `TOKEN_REUSE_DETECTED`), `entityType`, `entityId`, `hostelId`, `metadata` (safe sanitized JSON, no secrets), `ipAddress`, `userAgent`, `createdAt` (long-term institutional retention, append-only). Indexes: `{ createdAt: -1 }`, `{ hostelId: 1, createdAt: -1 }`, `{ action: 1, createdAt: -1 }`, `{ entityType: 1, entityId: 1 }`.
+1. **`refreshtokens`** *(Implemented in Phase 2)*: `_id`, `userId`, `tokenHash` (unique SHA-256), `familyId`, `deviceId`, `expiresAt` (TTL index `{ expiresAt: 1 }, expireAfterSeconds: 0`), `revokedAt`, `revokedReason`, `replacedByTokenHash`. Index `{ userId: 1, familyId: 1, revokedAt: 1 }`.
+2. **`devicetokens`** *(Planned Phase 3)*: `_id`, `userId`, `expoPushToken` (unique), `platform` (`"android"`), `deviceName`, `isActive`, `lastSeenAt` (inactive tokens pruned after 60 days).
+3. **`notifications`** *(Planned Phase 3)*: `_id`, `userId`, `type`, `title`, `body`, `data` (mixed `{ passId, status }`), `isRead`, `readAt`, `createdAt` (90-day retention TTL/archival). Index: `{ userId: 1, isRead: 1, createdAt: -1 }`.
+4. **`auditlogs`** *(Implemented in Phase 2)*: `_id`, `actorId` (nullable for failed logins), `actorRole`, `action` (29 canonical `AUDIT_ACTIONS`), `entityType`, `entityId`, `hostelId`, `metadata` (safe sanitized JSON; sensitive keys redacted), `ipAddress`, `userAgent`, `createdAt` (append-only; mongoose pre-hooks block `updateOne`/`findOneAndUpdate`/`deleteOne`/`deleteMany`). Indexes: `{ createdAt: -1 }`, `{ hostelId: 1, createdAt: -1 }`, `{ action: 1, createdAt: -1 }`, `{ entityType: 1, entityId: 1 }`. Failed DB audit writes retry synchronously (3x) and spill safely to a JSONL recovery journal (`AUDIT_FALLBACK_LOG_PATH`) replayable via `replayAuditFallbackJournal`.

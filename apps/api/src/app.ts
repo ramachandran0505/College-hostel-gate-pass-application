@@ -8,8 +8,14 @@ import { env } from './config/env';
 import { openApiSpec } from './config/openapi';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { requestIdMiddleware } from './middleware/requestId';
+import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes';
+import { createRbacRouter } from './routes/rbac.routes';
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  auth?: AuthRouterOptions;
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
 
   app.use(requestIdMiddleware);
@@ -47,7 +53,7 @@ export function createApp(): Express {
       success: true,
       data: {
         name: 'CHGPS API',
-        version: '0.1.0',
+        version: '0.2.0',
         docsUrl: '/api/docs',
       },
       meta: {
@@ -55,6 +61,9 @@ export function createApp(): Express {
       },
     });
   });
+
+  app.use('/api/v1/auth', createAuthRouter(options.auth));
+  app.use('/api/v1/rbac', createRbacRouter());
 
   if (env.NODE_ENV !== 'production') {
     app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));

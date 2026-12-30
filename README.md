@@ -2,7 +2,7 @@
 
 An Android-first, role-based digital hostel gate pass management system built with **React Native (Expo SDK 58)**, **Node.js (Express 5 + TypeScript)**, and **MongoDB 8 (Mongoose 9)**.
 
-> **Current Phase**: Phase 1 Complete & Verified (Monorepo Foundation, Tooling, Shared Contracts, API Skeleton & Android Dev Build).
+> **Current Phase**: Phase 2 Complete & Verified (Database Models, Transactions, Audit Recovery, Authentication, 4-Role RBAC & Android SecureStore Auth Shell).
 
 ---
 
@@ -60,20 +60,23 @@ CHGPS/
 | ESLint               | `npm run lint`                                                                                                            |
 | Prettier Check       | `npm run format:check`                                                                                                    |
 | Shared Unit Tests    | `npm run test:shared`                                                                                                     |
-| API Supertest Suite  | `npm run test:api`                                                                                                        |
+| API Supertest Suite  | `MONGODB_TEST_URI="mongodb://127.0.0.1:27027/chgps_test?replicaSet=rs_chgps_test" npm run test:api`                       |
+| Bootstrap Admin CLI  | `npm run api:bootstrap-admin` (requires `BOOTSTRAP_ADMIN_*` env vars)                                                     |
+| Synthetic Dev Seed   | `DEV_SEED_PASSWORD="<min-12-char-pass>" npm run api:seed-dev`                                                             |
 | Expo Doctor          | `cd apps/mobile && npx expo-doctor@latest`                                                                                |
 | Android Debug APK    | `cd apps/mobile/android && JAVA_HOME=/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home ./gradlew assembleDebug` |
 
 ---
 
-## Running Locally (Phase 1 Smoke Flow)
+## Running Locally (Phase 2 Auth & Mobile Flow)
 
-1. **Start MongoDB & API**:
+1. **Start MongoDB, bootstrap or seed non-production data, and run API**:
    ```bash
    mongod --dbpath /tmp/chgps_mongo --port 27017 --bind_ip 127.0.0.1
+   DEV_SEED_PASSWORD="SyntheticDevPass2026!" npm run api:seed-dev
    npm run api:dev
    ```
-   Verify `GET http://localhost:4000/health` (`200 OK`) and Swagger UI at `http://localhost:4000/api/docs/`.
+   Verify `GET http://localhost:4000/health` (`200 OK`), Swagger UI at `http://localhost:4000/api/docs/`, and Phase 2 routes under `/api/v1/auth/*` and `/api/v1/rbac/*`.
 2. **Start Android Emulator & Metro**:
    ```bash
    emulator -avd iqoo -no-snapshot-load -no-audio -gpu auto
@@ -83,8 +86,8 @@ CHGPS/
 
 ---
 
-## Known Limitations (Phase 1)
+## Known Limitations (Phase 2)
 
-- Phase 1 includes the foundation monorepo, shared contracts, `/health` + `/api/docs` endpoints, and Android connectivity/theme shell only; authentication, RBAC middleware, Mongoose domain models, and Gate Pass APIs begin in **Phase 2**.
+- Phase 2 delivers the 9 Mongoose models, transaction-safe allocation/reassignment & audit recovery services, `/api/v1/auth/*`, `/api/v1/rbac/*` verification probes, synthetic seed/admin bootstrap CLI, and Android login/session-restoration/forced-password-change/role-routing foundation only; Admin CRUD endpoints, Gate Pass submission/approval/QR verification, Socket.IO business events, and push notifications belong to **Phase 3–4**.
 - `npm audit --omit=dev` reports 3 moderate transitive `minimatch` advisories inside `@expo/fingerprint` (build-time Expo package); upstream resolution via `npm audit fix --force` downgrades to `expo@52` and is intentionally not applied.
 - Physical Android device testing and Maestro E2E runs are scheduled in Phases 4–5.

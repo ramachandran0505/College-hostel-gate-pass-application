@@ -11,6 +11,17 @@ import {
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid 24-char ObjectId');
 const hhmmSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Must use 24h HH:mm format');
 const isoUtcDatetimeSchema = z.string().datetime({ offset: true });
+const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[1-9]\d{7,14}$/, 'Invalid phone number');
+
+export const gateIdSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(64)
+  .regex(/^[A-Z0-9_]+$/, 'gateId must contain uppercase letters, digits, or underscores');
 
 export const paginationQuerySchema = z
   .object({
@@ -43,13 +54,35 @@ export const logoutSchema = z
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(8).max(128),
-    newPassword: z.string().min(8).max(128),
+    newPassword: z
+      .string()
+      .min(8)
+      .max(128)
+      .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+      .regex(/\d/, 'Password must include at least one digit'),
   })
   .strict()
   .refine((data) => data.currentPassword !== data.newPassword, {
     message: 'New password must differ from current password',
     path: ['newPassword'],
   });
+
+export const bootstrapAdminSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().toLowerCase(),
+    institutionalId: z.string().trim().min(2).max(40).toUpperCase(),
+    phone: phoneSchema,
+    password: z
+      .string()
+      .min(12)
+      .max(128)
+      .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+      .regex(/\d/, 'Password must include at least one digit'),
+  })
+  .strict();
 
 export const createPassSchema = z
   .object({
@@ -152,18 +185,12 @@ export const createUserSchema = z
     fullName: z.string().trim().min(2).max(100),
     email: z.string().trim().email().toLowerCase(),
     institutionalId: z.string().trim().min(2).max(40).toUpperCase(),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^\+?[1-9]\d{7,14}$/, 'Invalid phone number'),
+    phone: phoneSchema,
     emergencyContactName: z.string().trim().min(2).max(100).optional(),
-    emergencyContactPhone: z
-      .string()
-      .trim()
-      .regex(/^\+?[1-9]\d{7,14}$/, 'Invalid emergency contact phone')
-      .optional(),
+    emergencyContactPhone: phoneSchema.optional(),
     department: z.string().trim().max(80).optional(),
     password: z.string().min(8).max(128),
+    mustChangePassword: z.boolean().default(true),
     status: z.enum(USER_STATUSES).default('ACTIVE'),
   })
   .strict()
@@ -194,6 +221,8 @@ export const allocateStudentSchema = z
     roomId: objectIdSchema,
   })
   .strict();
+
+export const reassignStudentSchema = allocateStudentSchema;
 
 export const assignWardenSchema = z
   .object({

@@ -43,23 +43,32 @@
 
 ## 2. REST Endpoints Inventory
 
-### 2.1 Health & Docs
+### 2.1 Health & Docs *(Implemented)*
 | Method | Endpoint | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Public | Liveness & MongoDB readiness check |
-| `GET` | `/api/docs` | Public (dev/staging) | Swagger UI OpenAPI 3.1 interactive documentation |
+| `GET` | `/api/v1` | Public | API v1 metadata & role list |
+| `GET` | `/api/docs` | Public (dev/staging) | Swagger UI OpenAPI 3.1 interactive documentation (`0.2.0`) |
 
-### 2.2 Authentication (`/api/v1/auth`)
+### 2.2 Authentication (`/api/v1/auth`) — *Implemented in Phase 2*
 | Method | Endpoint | Auth | Request Body / Behavior |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/login` | Public | `{ identifier, password, deviceId }` → returns `{ user, accessToken, refreshToken }` |
-| `POST` | `/auth/refresh` | Public (Token) | `{ refreshToken, deviceId }` → rotates pair; detects token reuse |
+| `POST` | `/auth/login` | Public (Rate-limited) | `{ identifier, password, deviceId }` → returns `{ user, accessToken, refreshToken }` |
+| `POST` | `/auth/refresh` | Public (Token, Rate-limited) | `{ refreshToken, deviceId }` → atomic single-use rotation; detects family reuse |
 | `POST` | `/auth/logout` | Authenticated | `{ refreshToken }` → revokes current session |
 | `POST` | `/auth/logout-all` | Authenticated | Increments `tokenVersion` + revokes all user token families |
-| `POST` | `/auth/change-password` | Authenticated | `{ currentPassword, newPassword }` → updates hash + revokes other sessions |
+| `POST` | `/auth/change-password` | Authenticated | `{ currentPassword, newPassword }` (+ optional `X-Device-Id`) → updates hash, clears `mustChangePassword`, revokes prior sessions, issues fresh tokens |
 | `GET` | `/auth/me` | Authenticated | Returns current user profile + active allocation or assigned hostels |
 
-### 2.3 Profile & Push Devices (`/api/v1/me`)
+### 2.2b RBAC & Scope Verification Probes (`/api/v1/rbac`) — *Implemented in Phase 2*
+| Method | Endpoint | Auth / Roles | Behavior |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/rbac/admin-only` | `ADMIN` | Verifies admin role boundary (`403` + `UNAUTHORIZED_SCOPE_ATTEMPT` audit for other roles) |
+| `GET` | `/rbac/students/:studentId/scope` | `ADMIN`, `STUDENT` (self) | Enforces ownership (`req.auth.userId === studentId`) and `ObjectId` validation |
+| `GET` | `/rbac/hostels/:hostelId/warden-scope` | `ADMIN`, `WARDEN` (assigned) | Verifies active `WardenAssignment` scope (`403` + audit on cross-hostel probe) |
+| `POST` | `/rbac/guard/gate-context` | `SECURITY_GUARD` | Enforces campus-wide guard authorization with validated `gateId` (`MAIN_GATE`, etc.) |
+
+### 2.3 Profile & Push Devices (`/api/v1/me`) — *Planned Phase 3*
 | Method | Endpoint | Roles | Description |
 | :--- | :--- | :--- | :--- |
 | `PATCH` | `/me/profile` | All | Update permitted self-fields (e.g., `phone`, `emergencyContactPhone` per policy) |
@@ -69,7 +78,7 @@
 | `PATCH` | `/me/notifications/:id/read` | All | Mark single notification read |
 | `PATCH` | `/me/notifications/read-all` | All | Mark all notifications read |
 
-### 2.4 Admin Infrastructure & User Management (`/api/v1/admin`)
+### 2.4 Admin Infrastructure & User Management (`/api/v1/admin`) — *Planned Phase 3 (Service/Model Foundation in Phase 2)*
 *(All endpoints strictly require `ADMIN` role)*
 
 | Method | Endpoint | Description |
@@ -91,7 +100,9 @@
 | `GET` | `/admin/reports/summary` | Aggregated gate pass & overdue analytics (`hostelId`, `from`, `to`) |
 | `GET` | `/admin/audit-logs` | Paginated audit trail filtered by `action`, `actorId`, `hostelId`, `from`, `to` |
 
-### 2.5 Gate Passes (`/api/v1/gate-passes`)
+### 2.5 Gate Passes (`/api/v1/gate-passes`) — *Planned Phase 3*
+
+*(Canonical guard role identifier is `SECURITY_GUARD` across all implemented Phase 2 schemas and RBAC checks.)*
 
 | Method | Endpoint | Roles | Purpose & Rules |
 | :--- | :--- | :--- | :--- |
@@ -104,10 +115,10 @@
 | `POST` | `/gate-passes/:id/approve` | `WARDEN` | Approve `PENDING` pass in assigned hostel; generates `exitJti` & `entryJti` |
 | `POST` | `/gate-passes/:id/reject` | `WARDEN` | Reject `PENDING` pass with mandatory `reason` (`min 5 chars`) |
 | `POST` | `/gate-passes/:id/extend` | `WARDEN` | Extend `plannedReturnAt` on `APPROVED`/`CHECKED_OUT`/`OVERDUE` pass with reason (audited) |
-| `POST` | `/gate-passes/verify-scan` | `GUARD` | Atomic & idempotent QR verification (`EXIT` or `ENTRY`) |
-| `GET` | `/gate-passes/guard/lookup` | `GUARD` | Fallback lookup by `institutionalId` (roll no) returning safe profile + active pass only |
-| `POST` | `/gate-passes/:id/manual-verify` | `GUARD` | Audited manual `EXIT`/`ENTRY` when student phone unavailable; enforces same FSM preconditions as QR scan; requires `gateId`, `reason` & `idempotencyKey` |
-| `GET` | `/gate-passes/guard/movements` | `GUARD` | Recent verified movements & active outside count (privacy-filtered projection) |
+| `POST` | `/gate-passes/verify-scan` | `SECURITY_GUARD` | Atomic & idempotent QR verification (`EXIT` or `ENTRY`) |
+| `GET` | `/gate-passes/guard/lookup` | `SECURITY_GUARD` | Fallback lookup by `institutionalId` (roll no) returning safe profile + active pass only |
+| `POST` | `/gate-passes/:id/manual-verify` | `SECURITY_GUARD` | Audited manual `EXIT`/`ENTRY` when student phone unavailable; enforces same FSM preconditions as QR scan; requires `gateId`, `reason` & `idempotencyKey` |
+| `GET` | `/gate-passes/guard/movements` | `SECURITY_GUARD` | Recent verified movements & active outside count (privacy-filtered projection) |
 
 ---
 

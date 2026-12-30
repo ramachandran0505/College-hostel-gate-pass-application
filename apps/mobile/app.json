@@ -12,7 +12,7 @@
         "backgroundColor": "#1E40AF"
       }
     },
-    "plugins": ["expo-router", "expo-status-bar"],
+    "plugins": ["expo-router", "expo-status-bar", "expo-secure-store"],
     "experiments": {
       "typedRoutes": true
     }

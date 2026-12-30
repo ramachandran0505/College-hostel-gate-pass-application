@@ -1,8 +1,8 @@
 # Project Status — CHGPS
 
-**Last Updated**: 2026-12-30  
-**Active Phase**: Phase 1 — Monorepo Foundation, Tooling & Environment Setup  
-**Overall Status**: Phase 1 Complete & Verified — Awaiting Authorization to Begin Phase 2
+**Last Updated**: 2026-12-31  
+**Active Phase**: Phase 2 — Database, Authentication & RBAC Foundation  
+**Overall Status**: Phase 2 Complete & Verified — Awaiting Authorization to Begin Phase 3
 
 ---
 
@@ -12,8 +12,8 @@
 | :---: | :--- | :---: | :--- |
 | **0 / 0.1** | Requirement Analysis, Architecture & Hardening | **Complete & Pushed** | Approved (`36b1f84`); all 5 policy decisions accepted in `DECISION_LOG.md`. |
 | **1** | Monorepo Foundation, Tooling & Environment Setup | **Complete & Verified** | `packages/shared`, `apps/api`, `apps/mobile` built, tested, & verified on `iqoo` emulator (`docs/PHASE_1_REPORT.md`). |
-| **2** | Backend Core (Auth, RBAC, Admin, Audit) | Not Started | Ready to begin upon user approval. |
-| **3** | Gate Pass Engine (FSM, QR, Socket.IO, Push, Scheduler) | Not Started | — |
+| **2** | Database, Authentication & Authorization (RBAC) | **Complete & Verified** | 9 Mongoose models, Replica Set transaction/allocation services, Argon2id + JWT/rotating refresh auth (`/api/v1/auth/*`), 4-role RBAC + probes (`/api/v1/rbac/*`), CLI bootstrap/seed, & Android SecureStore auth shell verified on `iqoo` (`docs/PHASE_2_REPORT.md`). |
+| **3** | Admin CRUD, Gate Pass Engine (FSM, QR, Socket.IO, Push, Scheduler) | Not Started | Ready to begin upon user approval. |
 | **4** | Android Mobile App (4 Role Experiences) | Not Started | UI direction Option A (Campus Slate & Emerald Trust) approved. |
 | **5** | QA (Jest, Supertest, Maestro E2E, Security & Perf) | Not Started | — |
 | **6** | Release Readiness & Academic Handover | Not Started | — |
@@ -40,5 +40,5 @@
 
 ## 3. Next Actions
 
-1. Review [PHASE_1_REPORT.md](file:///Users/flash/Sem-4/CHGPS/docs/PHASE_1_REPORT.md).
-2. Authorize **Phase 2 — Backend Core (Auth, RBAC, Admin, Audit)**.
+1. Review [PHASE_2_REPORT.md](file:///Users/flash/Sem-4/CHGPS/docs/PHASE_2_REPORT.md).
+2. Authorize **Phase 3 — Admin CRUD Routes & Gate Pass Engine (FSM, Signed QR, Socket.IO, Push Notifications & Schedulers)**.

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import os from 'os';
 
 export interface DatabaseHealth {
   connected: boolean;
@@ -17,6 +18,7 @@ export async function connectDatabase(uri: string): Promise<typeof mongoose> {
   mongoose.set('strictQuery', true);
   return mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000,
+    runtimeAdapters: { os },
   });
 }
 

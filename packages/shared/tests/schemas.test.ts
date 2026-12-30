@@ -1,4 +1,13 @@
-import { createPassSchema, createUserSchema, manualVerifySchema, verifyScanSchema } from '../src';
+import {
+  bootstrapAdminSchema,
+  changePasswordSchema,
+  createPassSchema,
+  createUserSchema,
+  gateIdSchema,
+  manualVerifySchema,
+  reassignStudentSchema,
+  verifyScanSchema,
+} from '../src';
 
 describe('Shared Zod Schemas', () => {
   it('validates createPassSchema when plannedReturnAt is after plannedOutAt', () => {
@@ -67,13 +76,61 @@ describe('Shared Zod Schemas', () => {
     ).toThrow();
 
     const guard = createUserSchema.parse({
-      role: 'GUARD',
+      role: 'SECURITY_GUARD',
       fullName: 'Ramesh Singh',
       email: 'ramesh.guard@college.edu',
       institutionalId: 'GRD01',
       phone: '+919876543211',
       password: 'StrongPassword123',
     });
-    expect(guard.role).toBe('GUARD');
+    expect(guard.role).toBe('SECURITY_GUARD');
+    expect(guard.mustChangePassword).toBe(true);
+  });
+
+  it('validates bootstrapAdminSchema, gateIdSchema, changePasswordSchema, and reassignStudentSchema', () => {
+    expect(() =>
+      bootstrapAdminSchema.parse({
+        fullName: 'Campus Admin',
+        email: 'admin@college.edu',
+        institutionalId: 'ADM01',
+        phone: '+919876543210',
+        password: 'weak',
+      }),
+    ).toThrow();
+
+    const admin = bootstrapAdminSchema.parse({
+      fullName: 'Campus Admin',
+      email: 'ADMIN@college.edu',
+      institutionalId: 'adm01',
+      phone: '+919876543210',
+      password: 'VeryStrongPassword99',
+    });
+    expect(admin.email).toBe('admin@college.edu');
+    expect(admin.institutionalId).toBe('ADM01');
+
+    expect(gateIdSchema.parse('MAIN_GATE')).toBe('MAIN_GATE');
+    expect(() => gateIdSchema.parse('main-gate')).toThrow();
+
+    expect(() =>
+      changePasswordSchema.parse({
+        currentPassword: 'SamePassword1',
+        newPassword: 'SamePassword1',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      changePasswordSchema.parse({
+        currentPassword: 'OldPassword1',
+        newPassword: 'alllowercase1',
+      }),
+    ).toThrow();
+
+    const reassigned = reassignStudentSchema.parse({
+      studentId: '677000000000000000000001',
+      hostelId: '677000000000000000000002',
+      blockId: '677000000000000000000003',
+      roomId: '677000000000000000000004',
+    });
+    expect(reassigned.roomId).toBe('677000000000000000000004');
   });
 });

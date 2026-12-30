@@ -17,6 +17,8 @@
     "test": "npm run test:shared && npm run test:api",
     "api:dev": "npm run dev --workspace=@chgps/api",
     "api:build": "npm run build --workspace=@chgps/api",
+    "api:bootstrap-admin": "npm run bootstrap:admin --workspace=@chgps/api",
+    "api:seed-dev": "npm run seed:dev --workspace=@chgps/api",
     "mobile:start": "npm run start --workspace=@chgps/mobile",
     "mobile:android": "npm run android --workspace=@chgps/mobile"
   },
