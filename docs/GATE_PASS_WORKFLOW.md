@@ -1,0 +1,155 @@
+# Gate Pass Workflow & State Machine — CHGPS
+
+## 1. Gate Pass States (8-State Deterministic FSM) & Overdue Separation
+
+- **Lifecycle State (`status`)**: Tracks where the pass is in the gate workflow (`PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `CHECKED_OUT`, `OVERDUE`, `COMPLETED`, `EXPIRED`).
+- **Overdue / Late-Return Indicators**: `markedOverdueAt`, `isLateReturn`, and `lateByMinutes` are **separated from `status`** so that when an `OVERDUE` student returns and `status` transitions to `COMPLETED`, the late-return/overdue indicators remain permanently preserved for analytics, Warden history, and UI `Late Return (+Xm)` badges.
+
+| State | Meaning | Terminal? |
+| :--- | :--- | :---: |
+| **`PENDING`** | Submitted by Student; awaiting Warden review. | No |
+| **`APPROVED`** | Approved by Warden; signed QR pass issued, awaiting gate exit within `exitWindowEnd`. | No |
+| **`REJECTED`** | Declined by Warden with mandatory reason. | Yes |
+| **`CANCELLED`** | Withdrawn by Student while `PENDING` or `APPROVED` (before checkout). | Yes |
+| **`CHECKED_OUT`** | Exit verified at gate by Security Guard; student is physically outside campus. | No |
+| **`COMPLETED`** | Return verified at gate by Security Guard (`actualInAt` recorded); pass closed. | Yes |
+| **`EXPIRED`** | `APPROVED` pass never checked out before `exitWindowEnd` (`plannedOutAt + exitGraceMinutes`). | Yes |
+| **`OVERDUE`** | Student is `CHECKED_OUT` and server time exceeded `overdueAt` (`plannedReturnAt + returnGraceMinutes`). | No (transitions to `COMPLETED` on return) |
+
+---
+
+## 2. State Transition Diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : Student submits request
+
+    PENDING --> APPROVED : Warden approves (QR issued)
+    PENDING --> REJECTED : Warden rejects (reason required)
+    PENDING --> CANCELLED : Student cancels
+
+    APPROVED --> CANCELLED : Student cancels before exit
+    APPROVED --> EXPIRED : exitWindowEnd elapsed (Scheduler / Lazy)
+    APPROVED --> CHECKED_OUT : Guard verifies EXIT (Atomic)
+
+    CHECKED_OUT --> COMPLETED : Guard verifies ENTRY on time (Atomic)
+    CHECKED_OUT --> OVERDUE : overdueAt elapsed (Scheduler / Lazy)
+
+    OVERDUE --> COMPLETED : Guard verifies late ENTRY (isLateReturn=true)
+
+    REJECTED --> [*]
+    CANCELLED --> [*]
+    EXPIRED --> [*]
+    COMPLETED --> [*]
+```
+
+---
+
+## 3. End-to-End Activity Flow Diagram
+
+```mermaid
+flowchart TD
+    A["Student fills Outing / Leave / Emergency request"] --> B{"Valid allocation, timestamps & rules?"}
+    B -- No --> C["Return 422 validation/rule error"]
+    B -- Yes --> D["Create Pass: PENDING + Notify Hostel Wardens"]
+    D --> E{"Warden Decision"}
+    E -- Reject --> F["Status = REJECTED + Notify Student"]
+    E -- Approve --> G["Generate exitJti & entryJti + Signed QR"]
+    G --> H["Status = APPROVED + Cache QR on Student App"]
+    H --> I{"Exited before exitWindowEnd?"}
+    I -- No --> J["Status = EXPIRED"]
+    I -- Yes --> K["Guard scans QR (EXIT) -> Atomic CHECKED_OUT"]
+    K --> L{"Returned before overdueAt?"}
+    L -- No --> M["Status = OVERDUE + Alert Student & Warden"]
+    M --> N["Guard scans QR (ENTRY) -> COMPLETED (isLateReturn=true)"]
+    L -- Yes --> O["Guard scans QR (ENTRY) -> COMPLETED (isLateReturn=false)"]
+```
+
+---
+
+## 4. Transition Rules & Role Guards
+
+| From | To | Triggering Role / Actor | Mandatory Preconditions & Side Effects |
+| :--- | :--- | :--- | :--- |
+| `—` | `PENDING` | `STUDENT` | Active allocation exists; `plannedReturnAt > plannedOutAt`; active passes `< maxActivePassesPerStudent`; no overlapping pass; not in blackout dates (unless `EMERGENCY`). |
+| `PENDING` | `APPROVED` | `WARDEN` (hostel-scoped) | Warden assigned to pass's `hostelId`; generates `exitJti`, `entryJti`, `exitWindowEnd`, `overdueAt`; emits Socket.IO + Push. |
+| `PENDING` | `REJECTED` | `WARDEN` (hostel-scoped) | Mandatory `reviewNote` (`>= 5` chars); emits Socket.IO + Push. |
+| `PENDING` / `APPROVED` | `CANCELLED` | `STUDENT` (owner) | Only if `actualOutAt == null`; invalidates QR nonces; emits Socket.IO. |
+| `APPROVED` | `EXPIRED` | `SYSTEM` (Scheduler / Lazy) | `serverNow > exitWindowEnd`; invalidates QR nonces; notifies Student. |
+| `APPROVED` | `CHECKED_OUT` | `GUARD` | Valid signed QR (`phase=EXIT` / `exitJti` match) AND `serverNow <= exitWindowEnd`; atomic `findOneAndUpdate`; sets `actualOutAt = serverNow`. |
+| `CHECKED_OUT` | `OVERDUE` | `SYSTEM` (Scheduler / Lazy) | `serverNow > overdueAt`; sets `markedOverdueAt = serverNow`; alerts Student + Hostel Wardens. |
+| `CHECKED_OUT` / `OVERDUE` | `COMPLETED` | `GUARD` | Valid signed QR (`phase=ENTRY` / `entryJti` match) or audited manual fallback; atomic `findOneAndUpdate`; computes `isLateReturn` and `lateByMinutes`. |
+
+---
+
+## 5. Sequence Diagrams for Critical Flows
+
+### 5.1 Approval & Dual-Phase Signed QR Issuance
+
+```mermaid
+sequenceDiagram
+    actor W as Warden
+    participant API as Express API
+    participant DB as MongoDB
+    participant RT as Socket.IO / Push
+    actor S as Student App
+
+    W->>API: POST /gate-passes/:id/approve
+    API->>API: Verify JWT + WARDEN role + hostelId scope
+    API->>DB: findOneAndUpdate({_id, status:"PENDING"}, {status:"APPROVED", qr:{exitJti, entryJti}})
+    DB-->>API: Updated GatePass
+    API->>DB: Insert AuditLog (PASS_APPROVED) + Notification
+    API->>RT: Emit pass:updated & send Expo Push
+    RT-->>S: Push + Socket update
+    S->>API: GET /gate-passes/:id (fetches signed qrToken)
+    S->>S: Cache qrToken in SecureStore / Scoped Cache for offline display
+```
+
+### 5.2 Atomic Gate Exit & Concurrent Scan Race Protection
+
+```mermaid
+sequenceDiagram
+    actor G1 as Guard 1 (Main Gate)
+    actor G2 as Guard 2 (Side Gate)
+    participant API as Express API
+    participant DB as MongoDB
+
+    par Concurrent Scan of Same QR
+        G1->>API: POST /verify-scan (qrToken, EXIT, idempotencyKey=K1)
+        G2->>API: POST /verify-scan (qrToken, EXIT, idempotencyKey=K2)
+    end
+
+    API->>API: Verify HMAC signature & extract passId + exitJti
+    API->>DB: G1: findOneAndUpdate({_id, status:"APPROVED", "qr.exitJti":jti, "qr.exitConsumedAt":null}, {$set:{status:"CHECKED_OUT", actualOutAt:now, "qr.exitIdempotencyKey":K1}})
+    API->>DB: G2: findOneAndUpdate({_id, status:"APPROVED", "qr.exitJti":jti, "qr.exitConsumedAt":null}, ...)
+    DB-->>API: G1 succeeds -> returns CHECKED_OUT doc
+    DB-->>API: G2 returns null (document lock lost)
+    API->>DB: G2 reads current GatePass
+    API-->>G1: 200 OK {verified:true, newStatus:"CHECKED_OUT"}
+    API-->>G2: 409 Conflict {code:"PASS_ALREADY_CHECKED_OUT"} + AuditLog(QR_DUPLICATE_ATTEMPT)
+```
+
+---
+
+## 6. Operational Edge Cases & Handling Rules
+
+1. **Duplicate / Overlapping Requests**:
+   - Server checks count of existing passes for `studentId` in `['PENDING', 'APPROVED', 'CHECKED_OUT', 'OVERDUE']`. If `>= maxActivePassesPerStudent` (default `1`), rejects with `409 ACTIVE_PASS_EXISTS`.
+   - Also checks temporal overlap against `APPROVED` / `PENDING` passes (`existing.plannedOutAt < new.plannedReturnAt && existing.plannedReturnAt > new.plannedOutAt`).
+2. **Concurrent QR Scans & Network Retries**:
+   - Same guard device retrying after timeout sends the **same UUID `idempotencyKey`**: server detects `qr.exitIdempotencyKey === idempotencyKey` and returns `200 OK { idempotentReplay: true }` instead of failing.
+   - Different device or new scan sends a **different `idempotencyKey`**: server returns `409 Conflict` and records `QR_DUPLICATE_ATTEMPT`.
+3. **Late Returns (`OVERDUE` → `COMPLETED`) & Unexpired Entry QR**:
+   - Returning students are NEVER locked outside campus! An `OVERDUE` pass remains valid for `ENTRY` verification **even after `plannedReturnAt`, `overdueAt`, or any initial QR display window has elapsed** (only HMAC signature, `status ∈ {CHECKED_OUT, OVERDUE}`, and unconsumed `entryJti` are enforced on `ENTRY`).
+   - Guard receives an amber/warning banner showing exact `lateByMinutes`, and the pass transitions atomically to `COMPLETED` with `isLateReturn: true`, preserving `markedOverdueAt` and `lateByMinutes`.
+4. **Timestamps & Timezone Authority (UTC Storage / IST Evaluation & Display)**:
+   - All timestamps are computed on the server using `new Date()` (stored as UTC) and displayed in `IST (Asia/Kolkata, UTC+05:30)` in the mobile app.
+   - Curfew windows (`21:30–05:30`), blackout dates, and daily movement reports are evaluated in `Asia/Kolkata` (`IST`).
+   - `plannedOutAt` cannot be earlier than `serverNow - 5 minutes` (small clock-skew grace for `EMERGENCY` submissions).
+5. **Network Failures & Audited Manual Verification**:
+   - **Student Offline**: Student app caches the signed `qrToken` locally when `APPROVED` so it can always render the QR screen offline.
+   - **Guard Offline**: Guard app shows a persistent offline warning and blocks unsafe un-synced exits. On transient timeout during `verify-scan`, the Guard app retries with the **same `idempotencyKey`**.
+   - **Student Phone Dead (Manual Fallback)**: Guard uses Roll Number lookup (`GET /gate-passes/guard/lookup`), visually matches the student's profile photo, and triggers `POST /gate-passes/:id/manual-verify` with `gateId`, `idempotencyKey`, and mandatory `reason`. `manual-verify` enforces the **exact same FSM preconditions** as `verify-scan` (cannot exit `PENDING`/`EXPIRED` passes), logs `MANUAL_FALLBACK_EXIT`/`ENTRY`, and notifies the Warden.
+   - **Crash Consistency**: Guard, gate, and timestamp provenance are written inside the atomic `GatePass.findOneAndUpdate`, with `AuditLog` persisted via transaction (Replica Set) or bounded sync retry + critical alert fallback (standalone `mongod`).
+6. **Emergency Situations**:
+   - `passType: 'EMERGENCY'` bypasses blackout dates and optional curfew restrictions (`allowStudentEmergencyBypassCurfew`), flags the request with `PRIORITY: URGENT`, triggers high-priority push notifications to all assigned hostel wardens, and **still requires Warden approval** before QR issuance.

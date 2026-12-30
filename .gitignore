@@ -1,0 +1,71 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+google-services.json
+GoogleService-Info.plist
+firebase-adminsdk-*.json
+serviceAccountKey.json
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# TypeScript & Build Outputs
+dist/
+build/
+out/
+*.tsbuildinfo
+.turbo/
+
+# Expo & React Native
+.expo/
+.expo-shared/
+web-build/
+expo-env.d.ts
+
+# Android & Gradle
+apps/mobile/android/
+android/.gradle/
+android/app/build/
+android/build/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Testing, Coverage & Maestro Artifacts
+coverage/
+.nyc_output/
+junit.xml
+test-results/
+maestro-reports/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Database & Scratch
+dump/
+*.bson
+*.gz
+tmp/
+temp/
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
