@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "CHGPS",
+    "slug": "chgps",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "chgps",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.chgps.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1E40AF"
+      }
+    },
+    "plugins": ["expo-router", "expo-status-bar"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

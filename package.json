@@ -1,0 +1,36 @@
+{
+  "name": "chgps-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "College Hostel Gate Pass Application (CHGPS) — Monorepo",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint --no-error-on-unmatched-pattern \"packages/*/src/**/*.{ts,tsx}\" \"packages/*/tests/**/*.{ts,tsx}\" \"apps/api/src/**/*.{ts,tsx}\" \"apps/api/tests/**/*.{ts,tsx}\" \"apps/mobile/app/**/*.{ts,tsx}\" \"apps/mobile/src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md}\" --ignore-path .prettierignore",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md}\" --ignore-path .prettierignore",
+    "test:shared": "npm test --workspace=@chgps/shared",
+    "test:api": "npm test --workspace=@chgps/api",
+    "test": "npm run test:shared && npm run test:api",
+    "api:dev": "npm run dev --workspace=@chgps/api",
+    "api:build": "npm run build --workspace=@chgps/api",
+    "mobile:start": "npm run start --workspace=@chgps/mobile",
+    "mobile:android": "npm run android --workspace=@chgps/mobile"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-reanimated": "4.7.1",
+    "react-native-worklets": "0.13.3"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0",
+    "eslint-config-prettier": "^10.1.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.59.0"
+  }
+}
