@@ -44,3 +44,11 @@ export const refreshRateLimiter = rateLimit({
   legacyHeaders: false,
   handler: rateLimitResponseHandler,
 });
+
+export const scanRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitResponseHandler,
+});

@@ -39,6 +39,22 @@ function assertObjectId(id: string, label: string): Types.ObjectId {
   return new Types.ObjectId(id);
 }
 
+async function hasOutsidePassForStudent(
+  studentId: Types.ObjectId,
+  session: ClientSession | null,
+): Promise<boolean> {
+  const gatePassModel = mongoose.models.GatePass;
+  if (!gatePassModel) {
+    return false;
+  }
+  const existingOutside = await gatePassModel
+    .findOne({ studentId, status: { $in: ['CHECKED_OUT', 'OVERDUE'] } })
+    .select('_id')
+    .session(session)
+    .lean();
+  return Boolean(existingOutside);
+}
+
 async function validateHierarchyAndStudent(input: AllocationInput, session: ClientSession | null) {
   const studentOid = assertObjectId(input.studentId, 'studentId');
   const hostelOid = assertObjectId(input.hostelId, 'hostelId');
@@ -155,7 +171,7 @@ export async function allocateStudent(input: AllocationInput): Promise<IStudentA
 
       return allocation;
     },
-    { requireReplicaSet: input.requireReplicaSet },
+    { requireReplicaSet: input.requireReplicaSet ?? true },
   );
 }
 
@@ -174,6 +190,14 @@ export async function reassignStudent(
     async (session) => {
       const { student, hostel, block, room } = await validateHierarchyAndStudent(input, session);
       const actorOid = assertObjectId(input.actorId, 'actorId');
+
+      if (await hasOutsidePassForStudent(student._id, session)) {
+        throw new AppError(
+          409,
+          ERROR_CODES.STUDENT_CURRENTLY_OUTSIDE,
+          'Cannot reassign student room while student is CHECKED_OUT or OVERDUE',
+        );
+      }
 
       const currentAllocation = await StudentAllocationModel.findOneAndUpdate(
         { studentId: student._id, isActive: true },
@@ -268,7 +292,83 @@ export async function reassignStudent(
 
       return nextAllocation;
     },
-    { requireReplicaSet: input.requireReplicaSet },
+    { requireReplicaSet: input.requireReplicaSet ?? true },
+  );
+}
+
+export async function releaseStudentAllocation(input: {
+  allocationId: string;
+  actorId: string;
+  actorRole: string;
+  requireReplicaSet?: boolean;
+}): Promise<IStudentAllocation> {
+  return runInTransaction(
+    async (session) => {
+      const allocationOid = assertObjectId(input.allocationId, 'allocationId');
+      const actorOid = assertObjectId(input.actorId, 'actorId');
+
+      const current = await StudentAllocationModel.findById(allocationOid).session(session);
+      if (!current) {
+        throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Student allocation not found');
+      }
+      if (!current.isActive) {
+        throw new AppError(409, ERROR_CODES.CONFLICT, 'Student allocation is already released');
+      }
+
+      if (await hasOutsidePassForStudent(current.studentId, session)) {
+        throw new AppError(
+          409,
+          ERROR_CODES.STUDENT_CURRENTLY_OUTSIDE,
+          'Cannot release allocation while student is CHECKED_OUT or OVERDUE',
+        );
+      }
+
+      const released = await StudentAllocationModel.findOneAndUpdate(
+        { _id: current._id, isActive: true },
+        {
+          $set: {
+            isActive: false,
+            releasedAt: new Date(),
+            releasedBy: actorOid,
+          },
+        },
+        { returnDocument: 'after', session },
+      );
+
+      if (!released) {
+        throw new AppError(409, ERROR_CODES.CONFLICT, 'Student allocation is already released');
+      }
+
+      const decremented = await RoomModel.findOneAndUpdate(
+        { _id: current.roomId, currentOccupancy: { $gt: 0 } },
+        { $inc: { currentOccupancy: -1 } },
+        { returnDocument: 'after', session },
+      );
+      if (!decremented) {
+        throw new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          'Room occupancy invariant failed during allocation release',
+        );
+      }
+
+      await recordAuditEvent({
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        action: 'ALLOCATION_RELEASED',
+        entityType: 'StudentAllocation',
+        entityId: String(released._id),
+        hostelId: released.hostelId,
+        metadata: {
+          studentId: String(released.studentId),
+          roomId: String(released.roomId),
+        },
+        session,
+      });
+
+      return released;
+    },
+    { requireReplicaSet: input.requireReplicaSet ?? true },
   );
 }
 
@@ -332,7 +432,62 @@ export async function assignWardenToHostel(input: {
 
       return assignment;
     },
-    { requireReplicaSet: input.requireReplicaSet },
+    { requireReplicaSet: input.requireReplicaSet ?? true },
+  );
+}
+
+export async function unassignWardenFromHostel(input: {
+  assignmentId: string;
+  actorId: string;
+  actorRole: string;
+  requireReplicaSet?: boolean;
+}): Promise<IWardenAssignment> {
+  return runInTransaction(
+    async (session) => {
+      const assignmentOid = assertObjectId(input.assignmentId, 'assignmentId');
+      const actorOid = assertObjectId(input.actorId, 'actorId');
+
+      const existing = await WardenAssignmentModel.findById(assignmentOid).session(session);
+      if (!existing) {
+        throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Warden assignment not found');
+      }
+      if (!existing.isActive) {
+        throw new AppError(409, ERROR_CODES.CONFLICT, 'Warden assignment is already inactive');
+      }
+
+      const updated = await WardenAssignmentModel.findOneAndUpdate(
+        { _id: existing._id, isActive: true },
+        {
+          $set: {
+            isActive: false,
+            releasedAt: new Date(),
+            releasedBy: actorOid,
+          },
+        },
+        { returnDocument: 'after', session },
+      );
+
+      if (!updated) {
+        throw new AppError(409, ERROR_CODES.CONFLICT, 'Warden assignment is already inactive');
+      }
+
+      await recordAuditEvent({
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        action: 'WARDEN_UNASSIGNED',
+        entityType: 'WardenAssignment',
+        entityId: String(updated._id),
+        hostelId: updated.hostelId,
+        metadata: {
+          wardenId: String(updated.wardenId),
+          hostelCode: updated.hostelCode,
+        },
+        session,
+      });
+
+      return updated;
+    },
+    { requireReplicaSet: input.requireReplicaSet ?? true },
   );
 }
 

@@ -1,8 +1,8 @@
 # Project Status — CHGPS
 
 **Last Updated**: 2026-12-31  
-**Active Phase**: Phase 2 — Database, Authentication & RBAC Foundation  
-**Overall Status**: Phase 2 Complete & Verified — Awaiting Authorization to Begin Phase 3
+**Active Phase**: Phase 3 — Admin Backend Prerequisites (3A), Gate Pass Engine (3B) & Realtime/Push/Scheduler (3C)  
+**Overall Status**: Phase 3 Complete & Verified — Awaiting Authorization to Begin Phase 4
 
 ---
 
@@ -12,9 +12,9 @@
 | :---: | :--- | :---: | :--- |
 | **0 / 0.1** | Requirement Analysis, Architecture & Hardening | **Complete & Pushed** | Approved (`36b1f84`); all 5 policy decisions accepted in `DECISION_LOG.md`. |
 | **1** | Monorepo Foundation, Tooling & Environment Setup | **Complete & Verified** | `packages/shared`, `apps/api`, `apps/mobile` built, tested, & verified on `iqoo` emulator (`docs/PHASE_1_REPORT.md`). |
-| **2** | Database, Authentication & Authorization (RBAC) | **Complete & Verified** | 9 Mongoose models, Replica Set transaction/allocation services, Argon2id + JWT/rotating refresh auth (`/api/v1/auth/*`), 4-role RBAC + probes (`/api/v1/rbac/*`), CLI bootstrap/seed, & Android SecureStore auth shell verified on `iqoo` (`docs/PHASE_2_REPORT.md`). |
-| **3** | Admin CRUD, Gate Pass Engine (FSM, QR, Socket.IO, Push, Scheduler) | Not Started | Ready to begin upon user approval. |
-| **4** | Android Mobile App (4 Role Experiences) | Not Started | UI direction Option A (Campus Slate & Emerald Trust) approved. |
+| **2** | Database, Auth & Domain Foundation | **Complete & Verified** | Baseline `507335c`: 9 Mongoose models, auth/refresh/rotation, RBAC probes, CLI bootstrap/seed, & Android SecureStore auth shell. |
+| **3** | Admin Backend (3A), Gate Pass Engine (3B) & Realtime/Push/Scheduler (3C) | **Complete & Verified** | `/api/v1/admin/*`, `/api/v1/gate-passes/*`, `/api/v1/me/*`, fail-closed Replica Set transactions, purpose-bound QR crypto, Socket.IO, Push adapter & distributed-lock scheduler verified (`docs/PHASE_3_REPORT.md`). |
+| **4** | Full Android Mobile App (4 Role Experiences) | Not Started | Ready to begin upon user approval; live device FCM verification included in Phase 4. |
 | **5** | QA (Jest, Supertest, Maestro E2E, Security & Perf) | Not Started | — |
 | **6** | Release Readiness & Academic Handover | Not Started | — |
 
@@ -40,5 +40,6 @@
 
 ## 3. Next Actions
 
-1. Review [PHASE_2_REPORT.md](file:///Users/flash/Sem-4/CHGPS/docs/PHASE_2_REPORT.md).
-2. Authorize **Phase 3 — Admin CRUD Routes & Gate Pass Engine (FSM, Signed QR, Socket.IO, Push Notifications & Schedulers)**.
+1. Review [PHASE_3_REPORT.md](file:///Users/flash/Sem-4/CHGPS/docs/PHASE_3_REPORT.md).
+2. Confirm institutional physical emergency/manual safety offline SOP with campus administration if formalized policy text is required prior to release.
+3. Authorize **Phase 4 — Full Android Mobile Application (Student, Warden, Security Guard & Admin UI Flows, Live Socket.IO Listeners & Physical-Device FCM Verification)**.

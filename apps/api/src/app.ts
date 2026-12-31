@@ -8,8 +8,12 @@ import { env } from './config/env';
 import { openApiSpec } from './config/openapi';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { requestIdMiddleware } from './middleware/requestId';
+import { createAdminRouter } from './routes/admin.routes';
 import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes';
+import { createGatePassRouter } from './routes/gatePass.routes';
+import { createMeRouter } from './routes/me.routes';
 import { createRbacRouter } from './routes/rbac.routes';
+import { initializeRealtimeAndNotificationHooks } from './services/notification.service';
 
 export interface CreateAppOptions {
   auth?: AuthRouterOptions;
@@ -17,6 +21,7 @@ export interface CreateAppOptions {
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  initializeRealtimeAndNotificationHooks();
 
   app.use(requestIdMiddleware);
   app.use(helmet());
@@ -53,7 +58,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       success: true,
       data: {
         name: 'CHGPS API',
-        version: '0.2.0',
+        version: '0.3.0',
         docsUrl: '/api/docs',
       },
       meta: {
@@ -63,6 +68,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   app.use('/api/v1/auth', createAuthRouter(options.auth));
+  app.use('/api/v1/admin', createAdminRouter());
+  app.use('/api/v1/gate-passes', createGatePassRouter());
+  app.use('/api/v1/me', createMeRouter());
   app.use('/api/v1/rbac', createRbacRouter());
 
   if (env.NODE_ENV !== 'production') {

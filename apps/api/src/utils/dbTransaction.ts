@@ -1,4 +1,6 @@
+import { ERROR_CODES } from '@chgps/shared';
 import mongoose, { type ClientSession } from 'mongoose';
+import { AppError } from '../middleware/errorHandler';
 
 export async function isReplicaSetConnected(): Promise<boolean> {
   if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
@@ -17,17 +19,22 @@ export interface TransactionOptions {
 }
 
 /**
- * Executes `work` inside a MongoDB multi-document ACID transaction when connected to a Replica Set.
- * If `requireReplicaSet` is false and MongoDB is standalone, falls back to running without a session.
+ * Executes `work` inside a MongoDB multi-document ACID transaction.
+ * Fails closed with 503 REPLICA_SET_REQUIRED when a replica set is unavailable unless explicitly overridden.
  */
 export async function runInTransaction<T>(
   work: (session: ClientSession | null) => Promise<T>,
   options: TransactionOptions = {},
 ): Promise<T> {
+  const requireReplicaSet = options.requireReplicaSet ?? true;
   const hasReplicaSet = await isReplicaSetConnected();
   if (!hasReplicaSet) {
-    if (options.requireReplicaSet) {
-      throw new Error('MongoDB Replica Set is required for multi-document ACID transaction');
+    if (requireReplicaSet) {
+      throw new AppError(
+        503,
+        ERROR_CODES.REPLICA_SET_REQUIRED,
+        'MongoDB Replica Set is required for multi-document ACID transactions',
+      );
     }
     return work(null);
   }

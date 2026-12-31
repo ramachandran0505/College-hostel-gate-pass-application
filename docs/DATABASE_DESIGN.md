@@ -3,7 +3,7 @@
 ## 1. Design Principles
 
 1. **Normalized Core + Controlled Snapshots**: Operational entities (`Hostel`, `Block`, `Room`, `User`, `StudentAllocation`, `WardenAssignment`) are normalized via `ObjectId` references, while `GatePass` embeds an immutable **point-in-time allocation snapshot** (`hostelId`, `blockId`, `roomId`, `hostelCode`, `blockCode`, `roomNumber`, `studentRollNumber`) so historical pass records stay accurate even if a student later changes rooms or graduates.
-2. **Atomic Concurrency & Crash Consistency**: Critical gate transitions use single-document conditional `findOneAndUpdate` filters (embedding guard/gate/timestamp provenance inside the atomic update), avoiding reliance on multi-document transactions on standalone `mongod` while using MongoDB transactions on Replica Sets and bounded synchronous retry for `AuditLog` writes.
+2. **Atomic Concurrency & Crash Consistency**: Multi-document operations (allocations, reassignments, releases, user deactivation cascades, pass creation/approval/verification + audit writes) execute inside real MongoDB Replica Set ACID transactions (`runInTransaction` failing closed with `503 REPLICA_SET_REQUIRED` when unavailable). Critical gate transitions additionally condition `findOneAndUpdate` on exact state and unconsumed nonce flags, and concurrent student pass creation serializes safely via `User.passCreationSeq`. Failed standalone audit writes retry synchronously (3x) and spill safely to `AUDIT_FALLBACK_LOG_PATH`.
 3. **UTC Storage & IST Evaluation**: All `Date` fields are stored in UTC; curfew `HH:mm` windows, blackout dates, and daily report boundaries are evaluated in `Asia/Kolkata` (`IST`, `UTC+05:30`).
 4. **Index-Driven Queries**: All high-frequency queries (student pass history, warden hostel queue, outside students list, guard QR verification, audit filters) are backed by compound indexes.
 5. **Least-Privilege Projections**: Sensitive fields (`passwordHash`, `tokenHash`, `qr.secretHash`) have `select: false` at the Mongoose schema level.
@@ -56,6 +56,7 @@ Stores all system accounts across the 4 roles.
 | `mustChangePassword` | `Boolean` | Default `false`; `true` enforces password change on first login |
 | `status` | `String` | Enum: `ACTIVE`, `SUSPENDED`, `INACTIVE`; default `ACTIVE` |
 | `tokenVersion` | `Number` | Integer `>= 0`, incremented on global logout / password change / deactivation |
+| `passCreationSeq` | `Number` | Internal transaction lock counter incremented to serialize parallel student pass submissions |
 | `lastLoginAt` | `Date` | Optional |
 | `deactivatedAt` | `Date \| null` | Optional timestamp when soft-deactivated/suspended |
 | `createdAt`, `updatedAt` | `Date` | Mongoose `timestamps: true` |
@@ -105,7 +106,7 @@ Tracks current and historical student room assignments (never hard-deleted).
 - Partial unique index `{ studentId: 1 }` where `{ isActive: true }` — guarantees a student has **at most one active room allocation**.
 - `{ hostelId: 1, isActive: 1 }`, `{ roomId: 1, isActive: 1 }`, `{ studentId: 1, allocatedAt: -1 }`.
 
-> **Phase 2 Note**: Models implemented and verified in Phase 2 are `User`, `RefreshToken`, `Hostel`, `Block`, `Room`, `StudentAllocation`, `WardenAssignment`, `GatePassRule`, and `AuditLog` (`apps/api/src/models/`). Transaction-safe allocation/reassignment, capacity guards (`updateRoomCapacity`, `deactivateRoom`, `computeHostelOccupancy`), and JSONL fallback recovery for `AuditLog` (`recordAuditEvent` / `replayAuditFallbackJournal`) are active in `allocation.service.ts` and `audit.service.ts`. `GatePass`, `DeviceToken`, and `Notification` collections (`3.6` and parts of `3.7`) arrive in **Phase 3**.
+> **Phase 3 Complete**: All core models (`User`, `RefreshToken`, `Hostel`, `Block`, `Room`, `StudentAllocation`, `WardenAssignment`, `GatePassRule`, `AuditLog`, `GatePass`, `DeviceToken`, `Notification`, and `SchedulerLock`) are implemented, indexed, and verified against an isolated local Replica Set.
 
 ---
 
@@ -148,7 +149,7 @@ Per-hostel (or global fallback `hostelId: null`) operational policy.
 
 ---
 
-### 3.6 `gatepasses` *(Planned Phase 3)*
+### 3.6 `gatepasses` *(Implemented in Phase 3B)*
 Core operational document storing the 8-state gate pass lifecycle.
 
 | Field | Type | Constraints / Notes |
@@ -199,6 +200,7 @@ Core operational document storing the 8-state gate pass lifecycle.
 ### 3.7 `refreshtokens`, `devicetokens`, `notifications`, `auditlogs`
 
 1. **`refreshtokens`** *(Implemented in Phase 2)*: `_id`, `userId`, `tokenHash` (unique SHA-256), `familyId`, `deviceId`, `expiresAt` (TTL index `{ expiresAt: 1 }, expireAfterSeconds: 0`), `revokedAt`, `revokedReason`, `replacedByTokenHash`. Index `{ userId: 1, familyId: 1, revokedAt: 1 }`.
-2. **`devicetokens`** *(Planned Phase 3)*: `_id`, `userId`, `expoPushToken` (unique), `platform` (`"android"`), `deviceName`, `isActive`, `lastSeenAt` (inactive tokens pruned after 60 days).
-3. **`notifications`** *(Planned Phase 3)*: `_id`, `userId`, `type`, `title`, `body`, `data` (mixed `{ passId, status }`), `isRead`, `readAt`, `createdAt` (90-day retention TTL/archival). Index: `{ userId: 1, isRead: 1, createdAt: -1 }`.
-4. **`auditlogs`** *(Implemented in Phase 2)*: `_id`, `actorId` (nullable for failed logins), `actorRole`, `action` (29 canonical `AUDIT_ACTIONS`), `entityType`, `entityId`, `hostelId`, `metadata` (safe sanitized JSON; sensitive keys redacted), `ipAddress`, `userAgent`, `createdAt` (append-only; mongoose pre-hooks block `updateOne`/`findOneAndUpdate`/`deleteOne`/`deleteMany`). Indexes: `{ createdAt: -1 }`, `{ hostelId: 1, createdAt: -1 }`, `{ action: 1, createdAt: -1 }`, `{ entityType: 1, entityId: 1 }`. Failed DB audit writes retry synchronously (3x) and spill safely to a JSONL recovery journal (`AUDIT_FALLBACK_LOG_PATH`) replayable via `replayAuditFallbackJournal`.
+2. **`devicetokens`** *(Implemented in Phase 3C)*: `_id`, `userId`, `expoPushToken` (unique), `platform` (`"android"`), `deviceName`, `isActive`, `lastSeenAt`. Indexes: `{ expoPushToken: 1 }` (unique), `{ userId: 1, isActive: 1 }`, `{ isActive: 1, lastSeenAt: 1 }`.
+3. **`notifications`** *(Implemented in Phase 3C)*: `_id`, `userId`, `type`, `title`, `body`, `data` (`{ passId, passCode, status }`), `dedupKey`, `isRead`, `readAt`, `pushStatus`, `pushAttempts`, `createdAt` (90-day TTL `{ createdAt: 1 }, expireAfterSeconds: 7776000`). Indexes: `{ userId: 1, isRead: 1, createdAt: -1 }`, unique partial `{ userId: 1, dedupKey: 1 }`.
+4. **`schedulerlocks`** *(Implemented in Phase 3C)*: `_id`, `lockKey` (unique), `ownerId`, `lockedUntil`, `lastRunAt` — coordinates multi-instance `runGatePassSweep` execution safely.
+5. **`auditlogs`** *(Implemented in Phase 2)*: `_id`, `actorId` (nullable for failed logins), `actorRole`, `action` (`AUDIT_ACTIONS`), `entityType`, `entityId`, `hostelId`, `metadata` (safe sanitized JSON; sensitive keys redacted), `ipAddress`, `userAgent`, `createdAt` (append-only; mongoose pre-hooks block `updateOne`/`findOneAndUpdate`/`deleteOne`/`deleteMany`). Indexes: `{ createdAt: -1 }`, `{ hostelId: 1, createdAt: -1 }`, `{ action: 1, createdAt: -1 }`, `{ entityType: 1, entityId: 1 }`. Failed DB audit writes retry synchronously (3x) and spill safely to a JSONL recovery journal (`AUDIT_FALLBACK_LOG_PATH`) replayable via `replayAuditFallbackJournal`.

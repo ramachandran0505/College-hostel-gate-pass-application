@@ -34,6 +34,13 @@ export interface RequestMetadata {
   userAgent?: string | null;
 }
 
+type AuthSessionInvalidatedHook = (userId: string, reason: string) => Promise<void> | void;
+let authSessionInvalidatedHook: AuthSessionInvalidatedHook | null = null;
+
+export function registerAuthSessionInvalidatedHook(hook: AuthSessionInvalidatedHook | null): void {
+  authSessionInvalidatedHook = hook;
+}
+
 async function buildAuthUserDto(user: IUser): Promise<AuthUserDto> {
   const base: AuthUserDto = {
     id: String(user._id),
@@ -361,6 +368,10 @@ export async function logoutAllSessions(
     ipAddress: meta.ipAddress,
     userAgent: meta.userAgent,
   });
+
+  if (authSessionInvalidatedHook) {
+    await authSessionInvalidatedHook(input.userId, 'LOGOUT_ALL');
+  }
 }
 
 export async function changePassword(
@@ -407,6 +418,10 @@ export async function changePassword(
     ipAddress: meta.ipAddress,
     userAgent: meta.userAgent,
   });
+
+  if (authSessionInvalidatedHook) {
+    await authSessionInvalidatedHook(String(user._id), 'PASSWORD_CHANGED');
+  }
 
   return {
     user: await buildAuthUserDto(user),
@@ -455,6 +470,9 @@ export async function updateUserAccountStatus(
       { userId: updated._id, revokedAt: null },
       { $set: { revokedAt: now, revokedReason: 'USER_DEACTIVATED' } },
     );
+    if (authSessionInvalidatedHook) {
+      await authSessionInvalidatedHook(String(updated._id), 'USER_DEACTIVATED');
+    }
   }
 
   await recordAuditEvent({

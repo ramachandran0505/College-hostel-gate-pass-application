@@ -7,8 +7,8 @@ CHGPS follows strict **phase-gated delivery**. Work proceeds one phase at a time
 ```mermaid
 flowchart LR
     P0["Phase 0: Requirements & Architecture"] --> P1["Phase 1: Monorepo & Env Setup"]
-    P1 --> P2["Phase 2: Backend Core, Auth & Admin"]
-    P2 --> P3["Phase 3: Gate Pass Engine, QR & Realtime"]
+    P1 --> P2["Phase 2: DB Models, Auth & RBAC Foundation"]
+    P2 --> P3["Phase 3: 3A Admin, 3B Gate Pass Engine, 3C Realtime/Push"]
     P3 --> P4["Phase 4: Android Mobile App"]
     P4 --> P5["Phase 5: QA, Maestro E2E & Security Audit"]
     P5 --> P6["Phase 6: Release Readiness & Handover"]
@@ -18,11 +18,11 @@ flowchart LR
 
 ## 2. Phase Breakdown & Exit Gates
 
-### Phase 0: Requirement Analysis & System Architecture *(Current Phase)*
+### Phase 0: Requirement Analysis & System Architecture *(Complete)*
 - **Scope**: Environment audit, dependency compatibility check, academic docs, technical architecture, database/API/RBAC/workflow/security/UI-UX/testing specs, risk & decision logs.
 - **Exit Gate**: All 19 `docs/*.md` files complete, cross-checked, and approved by user/mentor; UI/UX visual direction selected.
 
-### Phase 1: Monorepo Foundation, Tooling & Environment Prerequisites
+### Phase 1: Monorepo Foundation, Tooling & Environment Prerequisites *(Complete)*
 - **Scope**:
   - Configure workstation prerequisites: export `JAVA_HOME` to existing Zulu JDK 17 (`/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home`), install Maestro CLI, and verify existing Android AVDs (`blink_pixel`, `iqoo`; add API 34 AVD only if Maestro requires).
   - Initialize Git repo, root `package.json` workspaces (`apps/api`, `apps/mobile`, `packages/shared`), strict TypeScript configs, ESLint/Prettier, `.gitignore`, `.env.example`.
@@ -30,23 +30,20 @@ flowchart LR
   - Initialize `apps/api` skeleton (`/health`, Swagger/OpenAPI bootstrap, MongoDB connection check) & `apps/mobile` Expo SDK 58 Android-only skeleton with `expo-router`.
 - **Exit Gate**: `tsc --noEmit`, lint, shared Jest tests pass; `/health` responds `200 OK`; Expo Android dev build compiles and launches on emulator.
 
-### Phase 2: Backend Core — Auth, RBAC, Hostel Domain & Audit Trail
+### Phase 2: Database, Authentication & Authorization Foundation *(Complete)*
 - **Scope**:
   - `User`, `RefreshToken`, `Hostel`, `Block`, `Room`, `StudentAllocation`, `WardenAssignment`, `GatePassRule`, `AuditLog` Mongoose models & indexes.
-  - Auth endpoints (`login`, `refresh` with reuse detection, `logout`, `logout-all`, `change-password`, `me`).
-  - Admin CRUD & allocation/assignment endpoints + aggregated reports & audit log viewer.
-  - CLI seed script for isolated local dev/test environment (zero hardcoded production secrets).
-- **Exit Gate**: Jest + Supertest suites for Auth, Token Reuse Detection, RBAC, Hostel Scoping, and Admin CRUD pass 100% against isolated test DB.
+  - Auth endpoints (`login`, `refresh` with atomic rotation & reuse detection, `logout`, `logout-all`, `change-password`, `me`), fail-closed RBAC middleware + verification probes (`/api/v1/rbac/*`), transactional allocation/reassignment & audit fallback recovery services.
+  - Initial Admin bootstrap CLI & idempotent synthetic dev seed CLI (zero hardcoded production credentials).
+  - Android mobile auth foundation (`expo-secure-store`, single-flight refresh mutex, forced password change, role routing, Campus Slate & Emerald Light/Dark theme).
+- **Exit Gate**: Jest + Supertest suites for Auth, Token Reuse Detection, RBAC, Hostel Scoping, Transactions, and Android auth runtime smoke pass 100% against isolated test DB.
 
-### Phase 3: Gate Pass Engine — FSM, QR Crypto, Socket.IO, Push & Scheduler
+### Phase 3: Admin Backend Prerequisites, Gate Pass Engine, Realtime & Scheduler *(Current Phase Complete)*
 - **Scope**:
-  - `GatePass`, `DeviceToken`, `Notification` models & compound indexes.
-  - Rule validation engine (curfew, duration, blackout dates, overlap, max active passes).
-  - Approval/Rejection/Cancellation + HMAC-SHA256 dual-phase QR signer.
-  - Atomic & idempotent `verify-scan` + audited `manual-verify` & `guard/lookup`.
-  - Socket.IO authenticated room broadcaster + Expo Push dispatcher + 60s expiry/overdue scheduler.
-  - Complete Swagger/OpenAPI 3.1 documentation.
-- **Exit Gate**: Full Supertest lifecycle, concurrency race-condition (`Promise.all` duplicate scan), and scheduler time-travel tests pass 100%.
+  - **3A (Admin Prerequisites)**: Full `/api/v1/admin/*` endpoints (hostel/block/room/user management, transactional allocation/reassignment/release with fail-closed Replica Set enforcement, last-admin lockout protection, warden soft-unassignment, rule configuration, reports, redacted audit log queries).
+  - **3B (Gate Pass Domain)**: `GatePass` model + indexes, immutable allocation snapshot, 8-state FSM, IST (`Asia/Kolkata`) curfew/midnight-crossing/blackout/duration/overlap/active-cap validation with emergency bypass requiring Warden approval, purpose-bound HMAC-SHA256 `EXIT`/`ENTRY` QR tokens with key rotation, atomic `verify-scan` + audited `manual-verify` + privacy-masked guard lookup/movements.
+  - **3C (Realtime, Push & Scheduler)**: `DeviceToken`, `Notification`, and `SchedulerLock` models, `/api/v1/me/*` profile/device/inbox endpoints, authenticated Socket.IO room broadcaster + session revocation disconnect, Expo Push adapter with retry/backoff & invalid-token deactivation, distributed-lock 60s expiry/overdue scheduler + lazy guards, OpenAPI 3.1 `v0.3.0`.
+- **Exit Gate**: Full Phase 1–3 Jest + Supertest lifecycle, concurrency (`Promise.all`), QR tamper/expiry/late-return, Socket.IO room isolation, and scheduler time-travel tests pass 100% against isolated Replica Set, plus Android auth smoke regression.
 
 ### Phase 4: Android Mobile Application (Approved UI/UX)
 - **Scope**:

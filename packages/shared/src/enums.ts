@@ -28,6 +28,24 @@ export type ScanType = (typeof SCAN_TYPES)[number];
 export const VERIFICATION_METHODS = ['QR_SCAN', 'MANUAL_FALLBACK'] as const;
 export type VerificationMethod = (typeof VERIFICATION_METHODS)[number];
 
+export const NOTIFICATION_TYPES = [
+  'PASS_CREATED',
+  'PASS_APPROVED',
+  'PASS_REJECTED',
+  'PASS_CANCELLED',
+  'PASS_EXITED',
+  'PASS_RETURNED',
+  'PASS_EXPIRED',
+  'PASS_OVERDUE',
+  'PASS_EXTENDED',
+  'MANUAL_VERIFICATION',
+  'EMERGENCY_ALERT',
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const DEVICE_PLATFORMS = ['android'] as const;
+export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
+
 export const AUDIT_ACTIONS = [
   'ADMIN_BOOTSTRAPPED',
   'AUTH_LOGIN_SUCCESS',
@@ -36,7 +54,14 @@ export const AUDIT_ACTIONS = [
   'AUTH_LOGOUT_ALL',
   'AUTH_PASSWORD_CHANGED',
   'TOKEN_REUSE_DETECTED',
+  'HOSTEL_CREATED',
+  'HOSTEL_UPDATED',
+  'BLOCK_CREATED',
+  'BLOCK_UPDATED',
+  'ROOM_CREATED',
+  'ROOM_UPDATED',
   'USER_CREATED',
+  'USER_UPDATED',
   'USER_STATUS_CHANGED',
   'ALLOCATION_CHANGED',
   'ALLOCATION_RELEASED',
@@ -58,5 +83,7 @@ export const AUDIT_ACTIONS = [
   'MANUAL_FALLBACK_ENTRY',
   'UNAUTHORIZED_SCOPE_ATTEMPT',
   'RULE_UPDATED',
+  'DEVICE_REGISTERED',
+  'DEVICE_UNREGISTERED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

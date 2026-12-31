@@ -42,6 +42,15 @@ describe('CHGPS API Foundation Endpoints', () => {
     const docsRes = await request(app).get('/api/docs.json');
     expect(docsRes.status).toBe(200);
     expect(docsRes.body.openapi).toBe('3.1.0');
+    expect(docsRes.body.info.version).toBe('0.3.0');
+    const paths = docsRes.body.paths as Record<string, Record<string, unknown>>;
+    expect(paths['/api/v1/admin/hostels']?.post).toBeDefined();
+    expect(paths['/api/v1/admin/allocations/reassign']?.post).toBeDefined();
+    expect(paths['/api/v1/gate-passes']?.post).toBeDefined();
+    expect(paths['/api/v1/gate-passes/verify-scan']?.post).toBeDefined();
+    expect(paths['/api/v1/gate-passes/{id}/manual-verify']?.post).toBeDefined();
+    expect(paths['/api/v1/me/devices']?.post).toBeDefined();
+    expect(paths['/api/v1/me/notifications']?.get).toBeDefined();
   });
 
   it('returns standardized 404 error envelope for unknown routes', async () => {

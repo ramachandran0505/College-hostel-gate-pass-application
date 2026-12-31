@@ -15,6 +15,7 @@ export interface IUser extends Document {
   mustChangePassword: boolean;
   status: UserStatus;
   tokenVersion: number;
+  passCreationSeq?: number;
   lastLoginAt?: Date;
   deactivatedAt?: Date | null;
   createdAt: Date;
@@ -94,6 +95,11 @@ const userSchema = new Schema<IUser>(
       default: 'ACTIVE',
     },
     tokenVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    passCreationSeq: {
       type: Number,
       default: 0,
       min: 0,

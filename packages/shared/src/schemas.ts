@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  AUDIT_ACTIONS,
   HOSTEL_GENDER_POLICIES,
   PASS_STATUSES,
   PASS_TYPES,
@@ -128,7 +129,7 @@ export const verifyScanSchema = z
   .object({
     qrToken: z.string().trim().min(10).max(2048),
     scanType: z.enum(SCAN_TYPES),
-    gateId: z.string().trim().min(2).max(64),
+    gateId: gateIdSchema,
     idempotencyKey: z.string().uuid(),
   })
   .strict();
@@ -136,7 +137,7 @@ export const verifyScanSchema = z
 export const manualVerifySchema = z
   .object({
     scanType: z.enum(SCAN_TYPES),
-    gateId: z.string().trim().min(2).max(64),
+    gateId: gateIdSchema,
     reason: z.string().trim().min(5).max(300),
     idempotencyKey: z.string().uuid(),
   })
@@ -189,7 +190,13 @@ export const createUserSchema = z
     emergencyContactName: z.string().trim().min(2).max(100).optional(),
     emergencyContactPhone: phoneSchema.optional(),
     department: z.string().trim().max(80).optional(),
-    password: z.string().min(8).max(128),
+    password: z
+      .string()
+      .min(8)
+      .max(128)
+      .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+      .regex(/\d/, 'Password must include at least one digit'),
     mustChangePassword: z.boolean().default(true),
     status: z.enum(USER_STATUSES).default('ACTIVE'),
   })
@@ -211,6 +218,67 @@ export const createUserSchema = z
         });
       }
     }
+  });
+
+export const updateHostelSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100).optional(),
+    code: z.string().trim().min(2).max(16).toUpperCase().optional(),
+    genderPolicy: z.enum(HOSTEL_GENDER_POLICIES).optional(),
+    gateCount: z.number().int().min(1).max(20).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be supplied to update hostel',
+  });
+
+export const updateBlockSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    code: z.string().trim().min(1).max(16).toUpperCase().optional(),
+    floors: z.number().int().min(1).max(30).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be supplied to update block',
+  });
+
+export const updateRoomSchema = z
+  .object({
+    roomNumber: z.string().trim().min(1).max(20).optional(),
+    floor: z.number().int().min(0).max(30).optional(),
+    capacity: z.number().int().min(1).max(20).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be supplied to update room',
+  });
+
+export const adminUsersQuerySchema = paginationQuerySchema
+  .extend({
+    role: z.enum(USER_ROLES).optional(),
+    status: z.enum(USER_STATUSES).optional(),
+    query: z.string().trim().max(80).optional(),
+  })
+  .strict();
+
+export const updateUserSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100).optional(),
+    phone: phoneSchema.optional(),
+    emergencyContactName: z.string().trim().min(2).max(100).optional(),
+    emergencyContactPhone: phoneSchema.optional(),
+    department: z.string().trim().max(80).optional(),
+    status: z.enum(USER_STATUSES).optional(),
+    role: z.enum(USER_ROLES).optional(),
+    mustChangePassword: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be supplied to update user',
   });
 
 export const allocateStudentSchema = z
@@ -251,8 +319,98 @@ export const gatePassRuleSchema = z
             endDate: isoUtcDatetimeSchema,
             reason: z.string().trim().min(3).max(200),
           })
-          .strict(),
+          .strict()
+          .refine((item) => new Date(item.endDate) >= new Date(item.startDate), {
+            message: 'blackoutDates.endDate must be on or after startDate',
+            path: ['endDate'],
+          }),
       )
       .default([]),
+  })
+  .strict();
+
+export const adminHostelQuerySchema = z
+  .object({
+    hostelId: objectIdSchema.optional(),
+  })
+  .strict();
+
+export const adminReportsQuerySchema = z
+  .object({
+    hostelId: objectIdSchema.optional(),
+    from: isoUtcDatetimeSchema.optional(),
+    to: isoUtcDatetimeSchema.optional(),
+  })
+  .strict()
+  .refine((data) => !data.from || !data.to || new Date(data.to) >= new Date(data.from), {
+    message: 'to must be on or after from',
+    path: ['to'],
+  });
+
+export const auditLogsQuerySchema = paginationQuerySchema
+  .extend({
+    action: z.enum(AUDIT_ACTIONS).optional(),
+    actorId: objectIdSchema.optional(),
+    hostelId: objectIdSchema.optional(),
+    entityType: z.string().trim().min(1).max(64).optional(),
+    from: isoUtcDatetimeSchema.optional(),
+    to: isoUtcDatetimeSchema.optional(),
+  })
+  .strict();
+
+export const wardenQueueQuerySchema = paginationQuerySchema
+  .extend({
+    hostelId: objectIdSchema.optional(),
+    passType: z.enum(PASS_TYPES).optional(),
+  })
+  .strict();
+
+export const wardenOutsideQuerySchema = paginationQuerySchema
+  .extend({
+    hostelId: objectIdSchema.optional(),
+    status: z.enum(['CHECKED_OUT', 'OVERDUE']).optional(),
+  })
+  .strict();
+
+export const guardMovementsQuerySchema = paginationQuerySchema
+  .extend({
+    scanType: z.enum(SCAN_TYPES).optional(),
+    gateId: gateIdSchema.optional(),
+    hostelId: objectIdSchema.optional(),
+  })
+  .strict();
+
+export const updateSelfProfileSchema = z
+  .object({
+    phone: phoneSchema.optional(),
+    emergencyContactName: z.string().trim().min(2).max(100).optional(),
+    emergencyContactPhone: phoneSchema.optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one contact field must be supplied',
+  });
+
+export const registerDeviceSchema = z
+  .object({
+    expoPushToken: z
+      .string()
+      .trim()
+      .min(10)
+      .max(256)
+      .regex(
+        /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9._-]+\]$/,
+        'Must be a valid Expo push token format',
+      ),
+    deviceName: z.string().trim().min(1).max(120),
+  })
+  .strict();
+
+export const notificationsQuerySchema = paginationQuerySchema
+  .extend({
+    unreadOnly: z
+      .enum(['true', 'false'])
+      .transform((val) => val === 'true')
+      .optional(),
   })
   .strict();

@@ -47,8 +47,8 @@
 | Method | Endpoint | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Public | Liveness & MongoDB readiness check |
-| `GET` | `/api/v1` | Public | API v1 metadata & role list |
-| `GET` | `/api/docs` | Public (dev/staging) | Swagger UI OpenAPI 3.1 interactive documentation (`0.2.0`) |
+| `GET` | `/api/v1` | Public | API v1 metadata (`version: 0.3.0`) |
+| `GET` | `/api/docs` | Public (dev/staging) | Swagger UI OpenAPI 3.1 interactive documentation (`0.3.0`) |
 
 ### 2.2 Authentication (`/api/v1/auth`) — *Implemented in Phase 2*
 | Method | Endpoint | Auth | Request Body / Behavior |
@@ -68,7 +68,7 @@
 | `GET` | `/rbac/hostels/:hostelId/warden-scope` | `ADMIN`, `WARDEN` (assigned) | Verifies active `WardenAssignment` scope (`403` + audit on cross-hostel probe) |
 | `POST` | `/rbac/guard/gate-context` | `SECURITY_GUARD` | Enforces campus-wide guard authorization with validated `gateId` (`MAIN_GATE`, etc.) |
 
-### 2.3 Profile & Push Devices (`/api/v1/me`) — *Planned Phase 3*
+### 2.3 Profile & Push Devices (`/api/v1/me`) — *Implemented in Phase 3C*
 | Method | Endpoint | Roles | Description |
 | :--- | :--- | :--- | :--- |
 | `PATCH` | `/me/profile` | All | Update permitted self-fields (e.g., `phone`, `emergencyContactPhone` per policy) |
@@ -78,7 +78,7 @@
 | `PATCH` | `/me/notifications/:id/read` | All | Mark single notification read |
 | `PATCH` | `/me/notifications/read-all` | All | Mark all notifications read |
 
-### 2.4 Admin Infrastructure & User Management (`/api/v1/admin`) — *Planned Phase 3 (Service/Model Foundation in Phase 2)*
+### 2.4 Admin Infrastructure & User Management (`/api/v1/admin`) — *Implemented in Phase 3A*
 *(All endpoints strictly require `ADMIN` role)*
 
 | Method | Endpoint | Description |
@@ -94,15 +94,16 @@
 | `POST` | `/admin/allocations` | Allocate student to `{ studentId, hostelId, blockId, roomId }` (atomic occupancy check) |
 | `POST` | `/admin/allocations/reassign` | Atomically release old room & allocate new room (blocked if student is `CHECKED_OUT`/`OVERDUE`) |
 | `POST` | `/admin/allocations/:id/release` | Release active student allocation & decrement room occupancy |
+| `GET` | `/admin/warden-assignments` | List active warden assignments (optional `?hostelId=`) |
 | `POST` | `/admin/warden-assignments` | Assign warden `{ wardenId, hostelId, isPrimary }` |
 | `DELETE` | `/admin/warden-assignments/:id` | Deactivate warden assignment |
 | `GET` / `PUT` | `/admin/rules` | Get or upsert global / per-hostel `GatePassRule` (`?hostelId=...`) |
 | `GET` | `/admin/reports/summary` | Aggregated gate pass & overdue analytics (`hostelId`, `from`, `to`) |
 | `GET` | `/admin/audit-logs` | Paginated audit trail filtered by `action`, `actorId`, `hostelId`, `from`, `to` |
 
-### 2.5 Gate Passes (`/api/v1/gate-passes`) — *Planned Phase 3*
+### 2.5 Gate Passes (`/api/v1/gate-passes`) — *Implemented in Phase 3B*
 
-*(Canonical guard role identifier is `SECURITY_GUARD` across all implemented Phase 2 schemas and RBAC checks.)*
+*(Canonical guard role identifier is `SECURITY_GUARD` across all schemas and RBAC checks; `gateId` is validated via `gateIdSchema` `^[A-Z0-9_]+$`.)*
 
 | Method | Endpoint | Roles | Purpose & Rules |
 | :--- | :--- | :--- | :--- |
@@ -142,13 +143,15 @@
 
 ---
 
-## 4. Socket.IO Event Contract
+## 4. Socket.IO Event Contract *(Implemented in Phase 3C)*
 
-Authenticated via `io(BASE_URL, { auth: { token: accessToken } })`.
+Authenticated via `io(BASE_URL, { auth: { token: accessToken } })` (rejects missing/revoked/`mustChangePassword` tokens; enforces authorized room joins and disconnects sockets on `USER_DEACTIVATED`, `ROLE_CHANGED`, `LOGOUT_ALL`, and `PASSWORD_CHANGED`).
 
 | Event Name | Direction | Target Room(s) | Payload Summary |
 | :--- | :--- | :--- | :--- |
-| `pass:created` | Server → Client | `hostel:{id}:wardens` | `{ passId, passCode, passType, studentName, hostelId, plannedOutAt }` |
+| `pass:created` | Server → Client | `hostel:{id}:wardens` | `{ passId, passCode, passType, hostelId, plannedOutAt }` |
 | `pass:updated` | Server → Client | `user:{studentId}`, `hostel:{id}:wardens`, `gates:active` | `{ passId, passCode, previousStatus, status, updatedAt }` |
-| `pass:overdue` | Server → Client | `user:{studentId}`, `hostel:{id}:wardens`, `gates:active` | `{ passId, passCode, studentName, overdueMinutes }` |
-| `notification:new` | Server → Client | `user:{userId}` | `{ notificationId, title, body, type, data }` |
+| `pass:overdue` | Server → Client | `user:{studentId}`, `hostel:{id}:wardens`, `gates:active` | `{ passId, passCode, overdueMinutes }` |
+| `notification:new` | Server → Client | `user:{userId}` | `{ notificationId, type, title, body, data }` |
+| `session:revoked` | Server → Client | `user:{userId}` | `{ reason }` (followed by server socket disconnect) |
+| `room:join` / `join` | Client → Server | Validated authorized rooms only | Server verifies scope and emits `room:error` (`FORBIDDEN`) + audit on unauthorized join attempt |

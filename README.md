@@ -2,7 +2,7 @@
 
 An Android-first, role-based digital hostel gate pass management system built with **React Native (Expo SDK 58)**, **Node.js (Express 5 + TypeScript)**, and **MongoDB 8 (Mongoose 9)**.
 
-> **Current Phase**: Phase 2 Complete & Verified (Database Models, Transactions, Audit Recovery, Authentication, 4-Role RBAC & Android SecureStore Auth Shell).
+> **Current Phase**: Phase 3 Complete & Verified (3A Admin Backend Prerequisites, 3B Gate Pass Engine & QR Crypto, 3C Realtime Socket.IO, Push & Scheduler).
 
 ---
 
@@ -68,26 +68,31 @@ CHGPS/
 
 ---
 
-## Running Locally (Phase 2 Auth & Mobile Flow)
+## Running Locally (Phase 3 Backend & Auth Mobile Smoke)
 
-1. **Start MongoDB, bootstrap or seed non-production data, and run API**:
+1. **Start MongoDB as a Replica Set (required for fail-closed ACID multi-document transactions), seed synthetic data, and run API**:
    ```bash
-   mongod --dbpath /tmp/chgps_mongo --port 27017 --bind_ip 127.0.0.1
-   DEV_SEED_PASSWORD="SyntheticDevPass2026!" npm run api:seed-dev
-   npm run api:dev
+   mkdir -p /tmp/chgps_mongo
+   mongod --dbpath /tmp/chgps_mongo --port 27017 --bind_ip 127.0.0.1 --replSet rs_chgps_dev
+   mongosh --port 27017 --eval "rs.initiate({_id:'rs_chgps_dev',members:[{_id:0,host:'127.0.0.1:27017'}]})"
+   MONGODB_URI="mongodb://127.0.0.1:27017/chgps_dev?replicaSet=rs_chgps_dev" DEV_SEED_PASSWORD="SyntheticDevPass2026!" npm run api:seed-dev
+   MONGODB_URI="mongodb://127.0.0.1:27017/chgps_dev?replicaSet=rs_chgps_dev" npm run api:dev
    ```
-   Verify `GET http://localhost:4000/health` (`200 OK`), Swagger UI at `http://localhost:4000/api/docs/`, and Phase 2 routes under `/api/v1/auth/*` and `/api/v1/rbac/*`.
+   Verify `GET http://localhost:4000/health` (`200 OK`), Swagger UI at `http://localhost:4000/api/docs/` (OpenAPI `3.1.0`, `0.3.0`), and Phase 3 routes under `/api/v1/admin/*`, `/api/v1/gate-passes/*`, `/api/v1/me/*`, plus Socket.IO realtime events.
+   _(Optional QR key rotation config: `QR_SIGNING_KEY_ID` + `QR_SIGNING_PREVIOUS_SECRETS="k0:..."` and `SCHEDULER_INTERVAL_MS=60000`.)_
 2. **Start Android Emulator & Metro**:
    ```bash
    emulator -avd iqoo -no-snapshot-load -no-audio -gpu auto
-   adb reverse tcp:8081 tcp:8081
+   adb reverse tcp:8081 tcp:8081 && adb reverse tcp:4000 tcp:4000
    npm run mobile:start
    ```
 
 ---
 
-## Known Limitations (Phase 2)
+## Known Limitations (Phase 3)
 
-- Phase 2 delivers the 9 Mongoose models, transaction-safe allocation/reassignment & audit recovery services, `/api/v1/auth/*`, `/api/v1/rbac/*` verification probes, synthetic seed/admin bootstrap CLI, and Android login/session-restoration/forced-password-change/role-routing foundation only; Admin CRUD endpoints, Gate Pass submission/approval/QR verification, Socket.IO business events, and push notifications belong to **Phase 3–4**.
-- `npm audit --omit=dev` reports 3 moderate transitive `minimatch` advisories inside `@expo/fingerprint` (build-time Expo package); upstream resolution via `npm audit fix --force` downgrades to `expo@52` and is intentionally not applied.
+- Full Android feature UI (Student pass forms/offline QR card, Warden queue/outside tracker UI, Guard `expo-camera` QR scanner/lookup UI, Admin dashboards) remains scheduled for **Phase 4**; Phase 3 preserves the existing verified Phase 2 mobile auth shell.
+- Live Expo FCM v1 hardware delivery is **pending Phase 4** physical-device verification; Phase 3C automated push tests used synthetic device tokens and mock chunk transport (`setPushTransportForTests`).
+- Campus-specific offline physical safety / paper register emergency SOP remains **pending explicit institutional confirmation** (software never fabricates offline Guard approvals and blocks unapproved exit).
+- `npm audit --omit=dev` continues to report 3 existing moderate transitive `minimatch` advisories inside `@expo/fingerprint` (build-time Expo dep; upstream `--force` downgrades to `expo@52` and is intentionally not applied).
 - Physical Android device testing and Maestro E2E runs are scheduled in Phases 4–5.

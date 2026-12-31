@@ -134,22 +134,23 @@ sequenceDiagram
 ## 6. Operational Edge Cases & Handling Rules
 
 1. **Duplicate / Overlapping Requests**:
-   - Server checks count of existing passes for `studentId` in `['PENDING', 'APPROVED', 'CHECKED_OUT', 'OVERDUE']`. If `>= maxActivePassesPerStudent` (default `1`), rejects with `409 ACTIVE_PASS_EXISTS`.
-   - Also checks temporal overlap against `APPROVED` / `PENDING` passes (`existing.plannedOutAt < new.plannedReturnAt && existing.plannedReturnAt > new.plannedOutAt`).
-2. **Concurrent QR Scans & Network Retries**:
-   - Same guard device retrying after timeout sends the **same UUID `idempotencyKey`**: server detects `qr.exitIdempotencyKey === idempotencyKey` and returns `200 OK { idempotentReplay: true }` instead of failing.
-   - Different device or new scan sends a **different `idempotencyKey`**: server returns `409 Conflict` and records `QR_DUPLICATE_ATTEMPT`.
-3. **Late Returns (`OVERDUE` → `COMPLETED`) & Unexpired Entry QR**:
-   - Returning students are NEVER locked outside campus! An `OVERDUE` pass remains valid for `ENTRY` verification **even after `plannedReturnAt`, `overdueAt`, or any initial QR display window has elapsed** (only HMAC signature, `status ∈ {CHECKED_OUT, OVERDUE}`, and unconsumed `entryJti` are enforced on `ENTRY`).
-   - Guard receives an amber/warning banner showing exact `lateByMinutes`, and the pass transitions atomically to `COMPLETED` with `isLateReturn: true`, preserving `markedOverdueAt` and `lateByMinutes`.
+   - Server uses a per-student transaction sequence guard (`User.passCreationSeq`) inside a fail-closed Replica Set ACID transaction so concurrent parallel pass submissions (`Promise.all`) serialize deterministically.
+   - Server lazily expires stale passes first, checks count of existing passes for `studentId` in `['PENDING', 'APPROVED', 'CHECKED_OUT', 'OVERDUE']` (`>= maxActivePassesPerStudent` → `409 ACTIVE_PASS_EXISTS`), and checks temporal overlap (`409 OVERLAPPING_PASS`).
+2. **Concurrent QR Scans, Purpose Binding & Network Retries**:
+   - Purpose-bound credentials (`pur: "EXIT" | "ENTRY"`) with `kid` key rotation prevent cross-phase use (`409 INVALID_SCAN_PHASE`). The `ENTRY` credential is returned by `GET /gate-passes/:id` ONLY while outside (`CHECKED_OUT`/`OVERDUE`) and is consumed at most once.
+   - Same guard device retrying after timeout sends the **same UUID `idempotencyKey`**: server detects `qr.exitIdempotencyKey` / `qr.entryIdempotencyKey === idempotencyKey` and returns `200 OK { idempotentReplay: true }` without duplicating movement or audit entries.
+   - Different device, wrong nonce (`jti`), or scan-vs-manual race returns `409 Conflict` and records `QR_DUPLICATE_ATTEMPT` / `QR_INVALID_OR_EXPIRED_ATTEMPT`.
+3. **Late Returns (`OVERDUE` → `COMPLETED`) & Deactivated Account Continuity**:
+   - Returning students are NEVER locked outside campus: `ENTRY` verification succeeds on `CHECKED_OUT`/`OVERDUE` passes **regardless of `plannedReturnAt`, `overdueAt`, departure QR expiry, or mid-trip student account deactivation**, setting `status: 'COMPLETED'` while preserving `isLateReturn`, `lateByMinutes`, and `markedOverdueAt`.
+   - Conversely, deactivated student accounts (`status !== 'ACTIVE'`) are strictly blocked at `EXIT` (`403 USER_INACTIVE`).
 4. **Timestamps & Timezone Authority (UTC Storage / IST Evaluation & Display)**:
-   - All timestamps are computed on the server using `new Date()` (stored as UTC) and displayed in `IST (Asia/Kolkata, UTC+05:30)` in the mobile app.
-   - Curfew windows (`21:30–05:30`), blackout dates, and daily movement reports are evaluated in `Asia/Kolkata` (`IST`).
-   - `plannedOutAt` cannot be earlier than `serverNow - 5 minutes` (small clock-skew grace for `EMERGENCY` submissions).
+   - All timestamps are computed via injectable server UTC clock and displayed in `IST (Asia/Kolkata, UTC+05:30)` in mobile UI.
+   - Curfew windows including midnight-crossing (`21:30–05:30` IST), blackout dates, and outing durations are evaluated in `Asia/Kolkata` (`IST`); `plannedOutAt` allows a 5-minute clock-skew grace window.
 5. **Network Failures & Audited Manual Verification**:
-   - **Student Offline**: Student app caches the signed `qrToken` locally when `APPROVED` so it can always render the QR screen offline.
-   - **Guard Offline**: Guard app shows a persistent offline warning and blocks unsafe un-synced exits. On transient timeout during `verify-scan`, the Guard app retries with the **same `idempotencyKey`**.
-   - **Student Phone Dead (Manual Fallback)**: Guard uses Roll Number lookup (`GET /gate-passes/guard/lookup`), visually matches the student's profile photo, and triggers `POST /gate-passes/:id/manual-verify` with `gateId`, `idempotencyKey`, and mandatory `reason`. `manual-verify` enforces the **exact same FSM preconditions** as `verify-scan` (cannot exit `PENDING`/`EXPIRED` passes), logs `MANUAL_FALLBACK_EXIT`/`ENTRY`, and notifies the Warden.
-   - **Crash Consistency**: Guard, gate, and timestamp provenance are written inside the atomic `GatePass.findOneAndUpdate`, with `AuditLog` persisted via transaction (Replica Set) or bounded sync retry + critical alert fallback (standalone `mongod`).
+   - **Student Offline**: Student app caches active signed `qrToken` locally when `APPROVED` / outside.
+   - **Guard Offline**: Guard app never fabricates server approval offline; on transient timeout during `verify-scan`, Guard retries with the **same `idempotencyKey`**.
+   - **Student Phone Dead (Manual Fallback)**: Guard uses Roll Number lookup (`GET /gate-passes/guard/lookup`), verifies student identity/photo, and triggers `POST /gate-passes/:id/manual-verify` with `gateId`, `idempotencyKey`, and mandatory `reason`. `manual-verify` enforces the exact same FSM preconditions as `verify-scan`, logs `MANUAL_FALLBACK_EXIT`/`ENTRY`, and notifies Student + Warden(s).
+   - **Pending Institutional Physical Emergency SOP**: Physical campus gates must NEVER obstruct life/health emergencies due to software outage; the campus-specific paper/register offline emergency SOP remains flagged as **pending explicit institutional confirmation** before production rollout.
+   - **Crash Consistency**: Gate movements and `AuditLog` entries execute inside fail-closed Replica Set ACID transactions (with 3x sync retry + JSONL fallback journal).
 6. **Emergency Situations**:
-   - `passType: 'EMERGENCY'` bypasses blackout dates and optional curfew restrictions (`allowStudentEmergencyBypassCurfew`), flags the request with `PRIORITY: URGENT`, triggers high-priority push notifications to all assigned hostel wardens, and **still requires Warden approval** before QR issuance.
+   - `passType: 'EMERGENCY'` bypasses blackout dates and curfew restrictions (`allowStudentEmergencyBypassCurfew`), sets `priority: 'URGENT'`, alerts all assigned hostel wardens, and still requires Warden approval before exit QR issuance or gate exit.

@@ -132,5 +132,14 @@ describe('Shared Zod Schemas', () => {
       roomId: '677000000000000000000004',
     });
     expect(reassigned.roomId).toBe('677000000000000000000004');
+
+    expect(() =>
+      verifyScanSchema.parse({
+        qrToken: 'chgps.v1.payload.signature1234',
+        scanType: 'EXIT',
+        gateId: 'invalid-gate',
+        idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
+      }),
+    ).toThrow();
   });
 });

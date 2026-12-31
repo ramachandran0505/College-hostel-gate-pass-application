@@ -2,9 +2,9 @@ export const openApiSpec = {
   openapi: '3.1.0',
   info: {
     title: 'CHGPS — College Hostel Gate Pass API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
-      'Phase 2 Database, Authentication & RBAC Foundation for the College Hostel Gate Pass Application (CHGPS). Admin-provisioned accounts only; no public registration.',
+      'Phase 3 Admin Backend Prerequisites, Gate Pass Engine (8-state FSM, HMAC-SHA256 dual-phase QR), Socket.IO Realtime, Expo Push & Scheduler for CHGPS. Admin-provisioned accounts only; no public registration.',
   },
   servers: [{ url: '/', description: 'Local API server' }],
   components: {
@@ -134,6 +134,345 @@ export const openApiSpec = {
           '200': { description: 'Authorized with gateId attribution' },
           '403': { description: 'Forbidden' },
         },
+      },
+    },
+    '/api/v1/admin/hostels': {
+      get: {
+        summary: 'List hostels with occupancy summary',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Hostel list' } },
+      },
+      post: {
+        summary: 'Create hostel',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '201': { description: 'Hostel created' } },
+      },
+    },
+    '/api/v1/admin/hostels/{id}': {
+      patch: {
+        summary: 'Update or safely deactivate hostel',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Hostel updated' },
+          '409': { description: 'Deactivation blocked' },
+        },
+      },
+    },
+    '/api/v1/admin/hostels/{hostelId}/blocks': {
+      get: {
+        summary: 'List blocks in hostel',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Block list' } },
+      },
+      post: {
+        summary: 'Create block in hostel',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '201': { description: 'Block created' } },
+      },
+    },
+    '/api/v1/admin/blocks/{id}': {
+      patch: {
+        summary: 'Update or deactivate block',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Block updated' } },
+      },
+    },
+    '/api/v1/admin/blocks/{blockId}/rooms': {
+      get: {
+        summary: 'List rooms in block',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Room list' } },
+      },
+      post: {
+        summary: 'Create room in block',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '201': { description: 'Room created' } },
+      },
+    },
+    '/api/v1/admin/rooms/{id}': {
+      patch: {
+        summary: 'Update room capacity/details or deactivate empty room',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Room updated' } },
+      },
+    },
+    '/api/v1/admin/users': {
+      get: {
+        summary: 'List/search provisioned users',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Paginated users (redacted)' } },
+      },
+      post: {
+        summary: 'Provision new user account (Argon2id)',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '201': { description: 'User created' } },
+      },
+    },
+    '/api/v1/admin/users/{id}': {
+      patch: {
+        summary:
+          'Update user status/role/profile (prevents last admin lockout; revokes sessions on deactivation)',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'User updated' },
+          '409': { description: 'Last active admin lockout prevented' },
+        },
+      },
+    },
+    '/api/v1/admin/allocations': {
+      post: {
+        summary: 'Allocate student to room atomically inside Replica Set transaction',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '201': { description: 'Allocation created' },
+          '503': { description: 'Replica Set required' },
+        },
+      },
+    },
+    '/api/v1/admin/allocations/reassign': {
+      post: {
+        summary:
+          'Reassign student room atomically inside Replica Set transaction (blocked while outside)',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Student reassigned' } },
+      },
+    },
+    '/api/v1/admin/allocations/{id}/release': {
+      post: {
+        summary: 'Release active student allocation and decrement room occupancy',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Allocation released' } },
+      },
+    },
+    '/api/v1/admin/warden-assignments': {
+      get: {
+        summary: 'List active warden assignments',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Assignments list' } },
+      },
+      post: {
+        summary: 'Assign warden to hostel',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '201': { description: 'Warden assigned' } },
+      },
+    },
+    '/api/v1/admin/warden-assignments/{id}': {
+      delete: {
+        summary: 'Soft-unassign warden from hostel',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Warden unassigned' } },
+      },
+    },
+    '/api/v1/admin/rules': {
+      get: {
+        summary: 'Get global or hostel-specific GatePassRule',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Effective rule' } },
+      },
+      put: {
+        summary: 'Upsert global or hostel-specific GatePassRule',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Rule updated' } },
+      },
+    },
+    '/api/v1/admin/reports/summary': {
+      get: {
+        summary: 'Aggregated occupancy, pass status/type, and late return summary report',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Summary report' } },
+      },
+    },
+    '/api/v1/admin/audit-logs': {
+      get: {
+        summary: 'Query paginated, redacted immutable AuditLog trail',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Paginated audit logs' } },
+      },
+    },
+    '/api/v1/gate-passes': {
+      post: {
+        summary: 'Submit Outing/Leave/Emergency gate pass request (STUDENT)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '201': { description: 'Pass created (PENDING)' },
+          '409': { description: 'Active/overlap/blackout conflict' },
+          '422': { description: 'Rule violation or no allocation' },
+        },
+      },
+    },
+    '/api/v1/gate-passes/my': {
+      get: {
+        summary: 'List authenticated student gate passes',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Paginated passes' } },
+      },
+    },
+    '/api/v1/gate-passes/warden/queue': {
+      get: {
+        summary: 'Pending approval queue scoped to assigned hostels (EMERGENCY prioritized)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Pending queue' } },
+      },
+    },
+    '/api/v1/gate-passes/warden/outside': {
+      get: {
+        summary: 'Track CHECKED_OUT and OVERDUE students in scope',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Outside list' } },
+      },
+    },
+    '/api/v1/gate-passes/verify-scan': {
+      post: {
+        summary: 'Atomic, idempotent purpose-bound HMAC-SHA256 QR verification (SECURITY_GUARD)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Verified EXIT/ENTRY or idempotent replay' },
+          '409': { description: 'Duplicate/wrong phase' },
+          '410': { description: 'Departure expired' },
+        },
+      },
+    },
+    '/api/v1/gate-passes/guard/lookup': {
+      get: {
+        summary: 'Redacted student lookup by institutionalId (SECURITY_GUARD)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Masked student and active passes' } },
+      },
+    },
+    '/api/v1/gate-passes/guard/movements': {
+      get: {
+        summary: 'Redacted recent gate movements and active outside count (SECURITY_GUARD)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Masked movements' } },
+      },
+    },
+    '/api/v1/gate-passes/{id}': {
+      get: {
+        summary: 'Get pass details (STUDENT owner receives active phase QR token)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'GatePass details' },
+          '403': { description: 'Forbidden scope' },
+        },
+      },
+    },
+    '/api/v1/gate-passes/{id}/cancel': {
+      post: {
+        summary: 'Cancel PENDING or un-exited APPROVED pass (STUDENT owner)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Pass cancelled' } },
+      },
+    },
+    '/api/v1/gate-passes/{id}/approve': {
+      post: {
+        summary: 'Approve PENDING pass in assigned hostel and issue dual-phase nonces (WARDEN)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Pass approved' } },
+      },
+    },
+    '/api/v1/gate-passes/{id}/reject': {
+      post: {
+        summary: 'Reject PENDING pass with mandatory reason (WARDEN)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Pass rejected' } },
+      },
+    },
+    '/api/v1/gate-passes/{id}/extend': {
+      post: {
+        summary: 'Extend approved/outside return time with audit trail (WARDEN)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Pass extended' } },
+      },
+    },
+    '/api/v1/gate-passes/{id}/manual-verify': {
+      post: {
+        summary:
+          'Audited manual fallback gate verification enforcing full FSM rules (SECURITY_GUARD)',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Manual verification recorded' } },
+      },
+    },
+    '/api/v1/me/profile': {
+      patch: {
+        summary: 'Update permitted self-contact fields',
+        tags: ['Profile & Notifications'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Profile updated' } },
+      },
+    },
+    '/api/v1/me/devices': {
+      post: {
+        summary: 'Register Android Expo push token',
+        tags: ['Profile & Notifications'],
+        security: [{ bearerAuth: [] }],
+        responses: { '201': { description: 'Device token registered' } },
+      },
+    },
+    '/api/v1/me/devices/{token}': {
+      delete: {
+        summary: 'Unregister own Expo push token',
+        tags: ['Profile & Notifications'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Device token unregistered' } },
+      },
+    },
+    '/api/v1/me/notifications': {
+      get: {
+        summary: 'List paginated user notifications and unreadCount',
+        tags: ['Profile & Notifications'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Notifications list' } },
+      },
+    },
+    '/api/v1/me/notifications/read-all': {
+      patch: {
+        summary: 'Mark all notifications as read',
+        tags: ['Profile & Notifications'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Marked read' } },
+      },
+    },
+    '/api/v1/me/notifications/{id}/read': {
+      patch: {
+        summary: 'Mark single owned notification as read',
+        tags: ['Profile & Notifications'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Notification read' } },
       },
     },
   },

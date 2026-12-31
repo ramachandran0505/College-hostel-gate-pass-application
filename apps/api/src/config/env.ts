@@ -13,6 +13,9 @@ const envSchema = z.object({
   JWT_AUDIENCE: z.string().min(1).default('chgps-mobile'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
   QR_SIGNING_SECRET: z.string().min(16).default('dev-only-qr-signing-secret-change-in-production'),
+  QR_SIGNING_KEY_ID: z.string().trim().min(1).max(24).default('k1'),
+  QR_SIGNING_PREVIOUS_SECRETS: z.string().default(''),
+  SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(5000).max(300000).default(60000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(10),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(900000),
   AUDIT_FALLBACK_LOG_PATH: z

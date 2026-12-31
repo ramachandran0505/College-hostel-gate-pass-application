@@ -63,32 +63,37 @@ sequenceDiagram
 
 ---
 
-## 4. Cryptographic QR Pass Design & Anti-Replay Controls
+## 4. Cryptographic QR Pass Design & Anti-Replay Controls *(Implemented in Phase 3B)*
 
 1. **Token Format**: `chgps.v1.<base64url(JSON)>.<base64url(HMAC-SHA256)>`
-2. **Signed Claims**:
+2. **Signed Zero-PII, Purpose-Bound Claims**:
    ```json
    {
      "v": 1,
+     "kid": "k1",
      "pid": "6770...",
-     "ejti": "exit_nonce_16bytes",
-     "njti": "entry_nonce_16bytes",
+     "pur": "EXIT",
+     "jti": "nonce_uuid_v4",
      "exp": 1798550400
    }
    ```
-   - Notice **zero PII** (no student name, phone, or leave reason) is embedded inside the QR string itself! Even if someone photographs the QR code, no personal student information is exposed offline.
+   - **Zero PII & Zero Secrets**: Never embeds student name, roll number, phone, leave reason, or destination.
+   - **Key Rotation (`kid`)**: `buildQrKeyRing()` reads active `QR_SIGNING_SECRET` (`QR_SIGNING_KEY_ID`, default `k1`) and comma-separated previous keys (`QR_SIGNING_PREVIOUS_SECRETS`), rejecting unknown `kid`s and verifying HMAC-SHA256 with `crypto.timingSafeEqual`.
+   - **Separate Purpose-Bound Credentials**: `EXIT` token (`pur: "EXIT"`, `qr.exitJti`, `exp: exitWindowEnd`) is issued while `APPROVED`; `ENTRY` token (`pur: "ENTRY"`, `qr.entryJti`, `exp: null`) is returned only in outside states (`CHECKED_OUT` / `OVERDUE`) and consumed at most once.
 3. **Verification Checklist on `POST /gate-passes/verify-scan`**:
-   - Step 1: Parse `chgps.v1.` format and verify HMAC-SHA256 using `crypto.timingSafeEqual` against `QR_SIGNING_SECRET`.
-   - Step 2: **Phase-Aware Expiry Check**:
-     - If `scanType === 'EXIT'`: enforce `serverNow <= exitWindowEnd` (and `exp >= serverNow` if `exp` encodes `exitWindowEnd`).
-     - If `scanType === 'ENTRY'`: **do NOT reject on `exp` or `overdueAt`** — an `OVERDUE` student must ALWAYS be able to check in! Security relies on HMAC signature authenticity, `status ∈ {CHECKED_OUT, OVERDUE}`, and single-use `qr.entryJti` (`entryConsumedAt: null`).
-   - Step 3: Execute **atomic `findOneAndUpdate`**:
-     - If `scanType === 'EXIT'`: filter `{ _id: pid, status: 'APPROVED', 'qr.exitJti': ejti, 'qr.exitConsumedAt': null, exitWindowEnd: { $gte: now } }`.
-     - If `scanType === 'ENTRY'`: filter `{ _id: pid, status: { $in: ['CHECKED_OUT', 'OVERDUE'] }, 'qr.entryJti': njti, 'qr.entryConsumedAt': null }`.
-   - Step 4: If `findOneAndUpdate` returns `null`, inspect current pass document to return deterministic `200` (if phase `idempotencyKey` matches), `410 PASS_EXPIRED` (only for expired `EXIT`), or `409 Conflict` + `AuditLog(QR_DUPLICATE_ATTEMPT)`.
+   - Step 1: Parse `chgps.v1.` format (`MALFORMED_QR_PAYLOAD`) and verify HMAC-SHA256 + `kid` using `crypto.timingSafeEqual` (`INVALID_QR_SIGNATURE`).
+   - Step 2: **Purpose & Phase-Aware Expiry Check**:
+     - Reject cross-purpose tokens (`claims.pur !== scanType` → `409 INVALID_SCAN_PHASE`).
+     - If `scanType === 'EXIT'`: enforce active student account (`403 USER_INACTIVE`), `claims.exp >= serverNow`, and `exitWindowEnd >= serverNow` (`410 PASS_EXPIRED`).
+     - If `scanType === 'ENTRY'`: **do NOT reject on `exp`, `overdueAt`, or deactivated student account** — returning `CHECKED_OUT`/`OVERDUE` students are ALWAYS permitted safe check-in while enforcing HMAC signature, `status ∈ {CHECKED_OUT, OVERDUE}`, and single-use `qr.entryJti`.
+   - Step 3: Execute **atomic `findOneAndUpdate`** inside a fail-closed Replica Set transaction:
+     - `EXIT`: `{ _id: pid, status: 'APPROVED', 'qr.exitJti': jti, 'qr.exitConsumedAt': null, 'qr.revokedAt': null, exitWindowEnd: { $gte: now } }`.
+     - `ENTRY`: `{ _id: pid, status: { $in: ['CHECKED_OUT', 'OVERDUE'] }, 'qr.entryJti': jti, 'qr.entryConsumedAt': null, 'qr.revokedAt': null }`.
+   - Step 4: If `findOneAndUpdate` returns `null`, inspect current pass document to return deterministic `200` (`idempotentReplay: true` when phase `idempotencyKey` matches), `410 PASS_EXPIRED` (expired `EXIT`), or `409 Conflict` + `AuditLog(QR_DUPLICATE_ATTEMPT)`.
 
-4. **Manual Fallback Security Parity**:
-   - `POST /gate-passes/:id/manual-verify` enforces the **exact same FSM preconditions** as `verify-scan` (cannot exit a `PENDING` or `EXPIRED` pass; cannot bypass Warden approval), requires `gateId`, `idempotencyKey`, and mandatory `reason`, and immediately alerts assigned Hostel Warden(s).
+4. **Manual Fallback Security Parity & Physical Emergency Policy**:
+   - `POST /gate-passes/:id/manual-verify` enforces the **exact same FSM preconditions** as `verify-scan`, shares `qr.exitIdempotencyKey`/`entryIdempotencyKey` race protection, requires validated `gateId` and mandatory `reason`, logs `MANUAL_FALLBACK_*`, and notifies Student + Warden(s).
+   - **Live FCM Note**: Phase 3C tested Expo Push delivery using synthetic devices and mock chunk transport; real device FCM v1 delivery remains pending Phase 4 hardware/dev-client verification.
 
 ---
 
