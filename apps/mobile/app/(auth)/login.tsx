@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,11 +14,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiClientError, checkApiHealth } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
+import { useResponsiveLayout } from '../../src/hooks/useResponsiveLayout';
 import { useChgpsTheme } from '../../src/theme/ThemeContext';
 
 export default function LoginScreen() {
   const { signIn, sessionNotice, clearSessionNotice } = useAuth();
   const { palette, resolvedScheme, preference, setPreference } = useChgpsTheme();
+  const { contentMaxWidth } = useResponsiveLayout();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -89,11 +92,25 @@ export default function LoginScreen() {
       >
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View
-            style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
+            style={[
+              styles.card,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                width: '100%',
+                maxWidth: contentMaxWidth,
+                alignSelf: 'center',
+              },
+            ]}
           >
-            <Text style={[styles.badge, { color: palette.statusApproved }]}>
-              CAMPUS SLATE &amp; EMERALD TRUST • {resolvedScheme.toUpperCase()}
-            </Text>
+            <View style={styles.brandRow}>
+              <View style={[styles.brandMark, { backgroundColor: palette.brandSoft }]}>
+                <Ionicons name="shield-checkmark" size={20} color={palette.brandPrimary} />
+              </View>
+              <Text style={[styles.badge, { color: palette.statusApproved }]}>
+                CAMPUS GATE PASS • {resolvedScheme.toUpperCase()}
+              </Text>
+            </View>
             <Text style={[styles.title, { color: palette.textPrimary }]}>CHGPS Sign In</Text>
             <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
               Sign in with your Admin-provisioned institutional ID or college email.
@@ -205,10 +222,19 @@ export default function LoginScreen() {
           </View>
 
           <View
-            style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
+            style={[
+              styles.card,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                width: '100%',
+                maxWidth: contentMaxWidth,
+                alignSelf: 'center',
+              },
+            ]}
           >
             <Text style={[styles.label, { color: palette.textSecondary, marginTop: 0 }]}>
-              Server Connectivity
+              Connection &amp; Theme
             </Text>
             <Text
               testID="login-health-status"
@@ -261,7 +287,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: { padding: 20, gap: 16 },
   card: { borderRadius: 16, borderWidth: 1, padding: 20, gap: 10 },
-  badge: { fontSize: 12, fontWeight: '700', letterSpacing: 0.7 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: { fontSize: 12, fontWeight: '700', letterSpacing: 0.7, flex: 1, flexShrink: 1 },
   title: { fontSize: 24, fontWeight: '700' },
   subtitle: { fontSize: 14, lineHeight: 20 },
   banner: { borderRadius: 10, borderWidth: 1, padding: 12 },

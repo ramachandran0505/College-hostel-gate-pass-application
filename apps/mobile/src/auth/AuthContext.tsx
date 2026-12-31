@@ -3,9 +3,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import {
   ApiClientError,
   authApi,
+  meApi,
   refreshSessionSingleFlight,
   setSessionInvalidListener,
 } from '../api/client';
+import { clearAllCachedPasses, clearPushConsentForUser, getStoredPushConsent } from './qrCache';
 import {
   clearSessionTokens,
   getStoredRefreshToken,
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setSessionInvalidListener((reason) => {
+      void clearAllCachedPasses();
       setUser(null);
       setSessionNotice(reason);
     });
@@ -98,24 +101,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const activeUserId = user?.id;
     try {
+      if (activeUserId) {
+        const pushConsent = await getStoredPushConsent(activeUserId);
+        if (pushConsent.token) {
+          await meApi.unregisterDevice(pushConsent.token).catch(() => undefined);
+        }
+        await clearPushConsentForUser(activeUserId);
+      }
       await authApi.logout();
     } catch {
       // Clear local session regardless of network failure on logout.
     } finally {
-      await clearSessionTokens();
+      await Promise.all([clearSessionTokens(), clearAllCachedPasses()]);
       setUser(null);
     }
-  }, []);
+  }, [user?.id]);
 
   const signOutAll = useCallback(async () => {
+    const activeUserId = user?.id;
     try {
+      if (activeUserId) {
+        await clearPushConsentForUser(activeUserId);
+      }
       await authApi.logoutAll();
     } finally {
-      await clearSessionTokens();
+      await Promise.all([clearSessionTokens(), clearAllCachedPasses()]);
       setUser(null);
     }
-  }, []);
+  }, [user?.id]);
 
   const submitPasswordChange = useCallback(async (currentPassword: string, newPassword: string) => {
     const data = await authApi.changePassword(currentPassword, newPassword);

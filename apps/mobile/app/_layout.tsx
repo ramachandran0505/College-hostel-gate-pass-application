@@ -3,14 +3,15 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { AuthProvider, getHomeRouteForRole, useAuth } from '../src/auth/AuthContext';
-import { ThemeContext, type ThemePreference } from '../src/theme/ThemeContext';
+import { RealtimeProvider } from '../src/realtime/RealtimeContext';
+import { ThemeContext, type ThemePreference, useChgpsTheme } from '../src/theme/ThemeContext';
 import { getChgpsPalette } from '../src/theme/tokens';
 
 function RootNavigationGuard() {
   const { initializing, user } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const { palette, resolvedScheme } = useChgpsThemeFromLayout();
+  const { palette, resolvedScheme } = useChgpsTheme();
 
   useEffect(() => {
     if (initializing) {
@@ -32,6 +33,10 @@ function RootNavigationGuard() {
       if (!inAuthGroup || secondSegment !== 'change-password') {
         router.replace('/(auth)/change-password');
       }
+      return;
+    }
+
+    if (topGroup === 'inbox') {
       return;
     }
 
@@ -63,28 +68,15 @@ function RootNavigationGuard() {
           options={{ title: 'CHGPS Sign In', headerBackVisible: false }}
         />
         <Stack.Screen name="(auth)/change-password" options={{ title: 'Update Password' }} />
-        <Stack.Screen
-          name="(student)/index"
-          options={{ title: 'Student Home', headerBackVisible: false }}
-        />
-        <Stack.Screen
-          name="(warden)/index"
-          options={{ title: 'Warden Home', headerBackVisible: false }}
-        />
-        <Stack.Screen
-          name="(guard)/index"
-          options={{ title: 'Guard Home', headerBackVisible: false }}
-        />
-        <Stack.Screen
-          name="(admin)/index"
-          options={{ title: 'Admin Home', headerBackVisible: false }}
-        />
+        <Stack.Screen name="inbox" options={{ title: 'Notification Inbox' }} />
+        <Stack.Screen name="(student)" options={{ headerShown: false }} />
+        <Stack.Screen name="(warden)" options={{ headerShown: false }} />
+        <Stack.Screen name="(guard)" options={{ headerShown: false }} />
+        <Stack.Screen name="(admin)" options={{ headerShown: false }} />
       </Stack>
     </>
   );
 }
-
-import { useChgpsTheme as useChgpsThemeFromLayout } from '../src/theme/ThemeContext';
 
 export default function RootLayout() {
   const systemScheme = useColorScheme();
@@ -102,7 +94,9 @@ export default function RootLayout() {
   return (
     <ThemeContext.Provider value={themeValue}>
       <AuthProvider>
-        <RootNavigationGuard />
+        <RealtimeProvider>
+          <RootNavigationGuard />
+        </RealtimeProvider>
       </AuthProvider>
     </ThemeContext.Provider>
   );

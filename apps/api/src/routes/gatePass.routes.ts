@@ -9,6 +9,7 @@ import {
   passListQuerySchema,
   rejectPassSchema,
   verifyScanSchema,
+  wardenHistoryQuerySchema,
   wardenOutsideQuerySchema,
   wardenQueueQuerySchema,
 } from '@chgps/shared';
@@ -22,11 +23,13 @@ import {
   cancelGatePassByStudent,
   createGatePass,
   extendGatePassByWarden,
+  getApplicableRuleForActor,
   getGatePassByIdForActor,
   guardLookupByInstitutionalId,
   listGuardMovements,
   listOutsidePasses,
   listStudentPasses,
+  listWardenHistory,
   listWardenQueue,
   manualVerifyByGuard,
   rejectGatePassByWarden,
@@ -94,6 +97,45 @@ export function createGatePassRouter(): Router {
       const result = await listWardenQueue(
         req.auth!.userId,
         req.query as unknown as Parameters<typeof listWardenQueue>[1],
+        metaFromReq(req),
+      );
+      res.status(200).json({
+        success: true,
+        data: { gatePasses: result.items },
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          requestId: req.requestId ?? 'req_unknown',
+        },
+      });
+    },
+  );
+
+  router.get(
+    '/rules',
+    requireRole('STUDENT', 'WARDEN', 'ADMIN'),
+    async (req: Request, res: Response) => {
+      const rule = await getApplicableRuleForActor({
+        userId: req.auth!.userId,
+        role: req.auth!.role,
+      });
+      res.status(200).json({
+        success: true,
+        data: { rule },
+        meta: { requestId: req.requestId ?? 'req_unknown' },
+      });
+    },
+  );
+
+  router.get(
+    '/warden/history',
+    requireRole('WARDEN', 'ADMIN'),
+    validateQuery(wardenHistoryQuerySchema),
+    async (req: Request, res: Response) => {
+      const result = await listWardenHistory(
+        { userId: req.auth!.userId, role: req.auth!.role },
+        req.query as unknown as Parameters<typeof listWardenHistory>[1],
         metaFromReq(req),
       );
       res.status(200).json({

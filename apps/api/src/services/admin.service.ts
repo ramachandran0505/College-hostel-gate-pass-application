@@ -917,3 +917,56 @@ export async function listWardenAssignments(hostelId?: string) {
     assignedAt: a.assignedAt.toISOString(),
   }));
 }
+
+export async function listAllocationsByAdmin(query: {
+  page: number;
+  limit: number;
+  hostelId?: string;
+  studentId?: string;
+  activeOnly?: boolean;
+}) {
+  const filter: Record<string, unknown> = {};
+  if (query.hostelId) filter.hostelId = assertObjectId(query.hostelId, 'hostelId');
+  if (query.studentId) filter.studentId = assertObjectId(query.studentId, 'studentId');
+  if (query.activeOnly) filter.isActive = true;
+
+  const skip = (query.page - 1) * query.limit;
+  const [items, total] = await Promise.all([
+    StudentAllocationModel.find(filter)
+      .sort({ allocatedAt: -1 })
+      .skip(skip)
+      .limit(query.limit)
+      .lean(),
+    StudentAllocationModel.countDocuments(filter),
+  ]);
+
+  const studentIds = [...new Set(items.map((a) => a.studentId))];
+  const students = await UserModel.find({ _id: { $in: studentIds } })
+    .select('fullName institutionalId email')
+    .lean();
+  const studentMap = new Map(students.map((s) => [String(s._id), s]));
+
+  return {
+    items: items.map((a) => {
+      const stu = studentMap.get(String(a.studentId));
+      return {
+        id: String(a._id),
+        studentId: String(a.studentId),
+        studentName: stu?.fullName ?? a.studentRollNumber,
+        studentRollNumber: a.studentRollNumber,
+        hostelId: String(a.hostelId),
+        hostelCode: a.hostelCode,
+        blockId: String(a.blockId),
+        blockCode: a.blockCode,
+        roomId: String(a.roomId),
+        roomNumber: a.roomNumber,
+        isActive: a.isActive,
+        allocatedAt: a.allocatedAt.toISOString(),
+        releasedAt: a.releasedAt?.toISOString() ?? null,
+      };
+    }),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
+}

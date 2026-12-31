@@ -60,6 +60,7 @@ CHGPS/
 | ESLint               | `npm run lint`                                                                                                            |
 | Prettier Check       | `npm run format:check`                                                                                                    |
 | Shared Unit Tests    | `npm run test:shared`                                                                                                     |
+| Mobile Unit Tests    | `npm run test:mobile`                                                                                                     |
 | API Supertest Suite  | `MONGODB_TEST_URI="mongodb://127.0.0.1:27027/chgps_test?replicaSet=rs_chgps_test" npm run test:api`                       |
 | Bootstrap Admin CLI  | `npm run api:bootstrap-admin` (requires `BOOTSTRAP_ADMIN_*` env vars)                                                     |
 | Synthetic Dev Seed   | `DEV_SEED_PASSWORD="<min-12-char-pass>" npm run api:seed-dev`                                                             |
@@ -68,7 +69,7 @@ CHGPS/
 
 ---
 
-## Running Locally (Phase 3 Backend & Auth Mobile Smoke)
+## Running Locally (Phase 4 Mobile App & Backend Engine)
 
 1. **Start MongoDB as a Replica Set (required for fail-closed ACID multi-document transactions), seed synthetic data, and run API**:
    ```bash
@@ -78,21 +79,21 @@ CHGPS/
    MONGODB_URI="mongodb://127.0.0.1:27017/chgps_dev?replicaSet=rs_chgps_dev" DEV_SEED_PASSWORD="SyntheticDevPass2026!" npm run api:seed-dev
    MONGODB_URI="mongodb://127.0.0.1:27017/chgps_dev?replicaSet=rs_chgps_dev" npm run api:dev
    ```
-   Verify `GET http://localhost:4000/health` (`200 OK`), Swagger UI at `http://localhost:4000/api/docs/` (OpenAPI `3.1.0`, `0.3.0`), and Phase 3 routes under `/api/v1/admin/*`, `/api/v1/gate-passes/*`, `/api/v1/me/*`, plus Socket.IO realtime events.
-   _(Optional QR key rotation config: `QR_SIGNING_KEY_ID` + `QR_SIGNING_PREVIOUS_SECRETS="k0:..."` and `SCHEDULER_INTERVAL_MS=60000`.)_
-2. **Start Android Emulator & Metro**:
+   Verify `GET http://localhost:4000/health` (`200 OK`), Swagger UI at `http://localhost:4000/api/docs/` (OpenAPI `3.1.0`, `0.3.0`), plus Admin, Gate Pass, and Me/Notification routes + Socket.IO realtime events.
+2. **Build & Run the Full Android Development App**:
    ```bash
+   cd apps/mobile/android && JAVA_HOME=/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home ./gradlew assembleDebug
    emulator -avd iqoo -no-snapshot-load -no-audio -gpu auto
+   adb install -r -d apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
    adb reverse tcp:8081 tcp:8081 && adb reverse tcp:4000 tcp:4000
    npm run mobile:start
    ```
 
 ---
 
-## Known Limitations (Phase 3)
+## Known Limitations (Phase 4)
 
-- Full Android feature UI (Student pass forms/offline QR card, Warden queue/outside tracker UI, Guard `expo-camera` QR scanner/lookup UI, Admin dashboards) remains scheduled for **Phase 4**; Phase 3 preserves the existing verified Phase 2 mobile auth shell.
-- Live Expo FCM v1 hardware delivery is **pending Phase 4** physical-device verification; Phase 3C automated push tests used synthetic device tokens and mock chunk transport (`setPushTransportForTests`).
-- Campus-specific offline physical safety / paper register emergency SOP remains **pending explicit institutional confirmation** (software never fabricates offline Guard approvals and blocks unapproved exit).
-- `npm audit --omit=dev` continues to report 3 existing moderate transitive `minimatch` advisories inside `@expo/fingerprint` (build-time Expo dep; upstream `--force` downgrades to `expo@52` and is intentionally not applied).
-- Physical Android device testing and Maestro E2E runs are scheduled in Phases 4–5.
+- **Physical Camera & Live Remote FCM Push**: Verified on the `iqoo` Android emulator (`android-37.2`); physical rear-camera QR autofocus scanning (`VerifyScan` optical decode) and live Firebase FCM v1 token issuance remain **blocked pending physical Android device attachment and Firebase `google-services.json` / EAS `projectId` provisioning** (mobile app honestly surfaces `fcm_unavailable` while preserving local notification channels & Socket.IO realtime).
+- **Institutional Emergency Paper SOP**: Campus-specific offline physical emergency register procedure remains **pending explicit institutional sign-off** (software enforces identical server FSM rules on manual fallback and never fabricates offline Guard approvals).
+- **Dependency Audit Note**: `npm audit --omit=dev` continues to report 3 existing moderate transitive `minimatch` advisories inside `@expo/fingerprint` (build-time Expo dep; upstream `--force` downgrades to `expo@52` and is intentionally not applied).
+- **Phase 5 Scope**: Automated Maestro YAML regression suites, formal security penetration/fuzz checks, and API/mobile performance benchmarks are scheduled for Phase 5.

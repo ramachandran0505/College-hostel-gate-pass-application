@@ -339,5 +339,20 @@ describe('CHGPS Phase 3A Admin Backend Prerequisites', () => {
     expect(auditRes.status).toBe(200);
     expect(auditRes.body.data.auditLogs.length).toBeGreaterThanOrEqual(1);
     expect(auditRes.body.meta.total).toBeGreaterThanOrEqual(1);
+
+    // Phase 4 prerequisite: Admin paginated allocations list + RBAC check
+    const allocListRes = await request(app)
+      .get('/api/v1/admin/allocations?activeOnly=true&page=1&limit=10')
+      .set('Authorization', `Bearer ${admin.accessToken}`);
+    expect(allocListRes.status).toBe(200);
+    expect(Array.isArray(allocListRes.body.data.allocations)).toBe(true);
+    expect(allocListRes.body.data.allocations.length).toBeGreaterThanOrEqual(1);
+    expect(allocListRes.body.meta.total).toBeGreaterThanOrEqual(1);
+
+    const guard = await loginAs('SYN_GRD_01');
+    const guardAllocForbidden = await request(app)
+      .get('/api/v1/admin/allocations')
+      .set('Authorization', `Bearer ${guard.accessToken}`);
+    expect(guardAllocForbidden.status).toBe(403);
   });
 });

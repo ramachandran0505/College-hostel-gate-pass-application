@@ -851,6 +851,102 @@ export async function listOutsidePasses(
   };
 }
 
+export async function listWardenHistory(
+  actor: { userId: string; role: string },
+  query: {
+    page: number;
+    limit: number;
+    hostelId?: string;
+    status?: PassStatus;
+    passType?: PassType;
+  },
+  meta: RequestMetaContext = {},
+) {
+  let targetHostels: Types.ObjectId[] | undefined;
+
+  if (actor.role === 'WARDEN') {
+    const assigned = await getWardenAssignedHostelIds(actor.userId);
+    if (query.hostelId) {
+      const requested = assertObjectId(query.hostelId, 'hostelId');
+      await assertWardenHostelAccess(actor.userId, requested, meta);
+      targetHostels = [requested];
+    } else {
+      targetHostels = assigned;
+    }
+    if (targetHostels.length === 0) {
+      return { items: [], total: 0, page: query.page, limit: query.limit };
+    }
+  } else if (actor.role === 'ADMIN') {
+    if (query.hostelId) {
+      targetHostels = [assertObjectId(query.hostelId, 'hostelId')];
+    }
+  } else {
+    throw new AppError(403, ERROR_CODES.FORBIDDEN, 'Insufficient role permissions');
+  }
+
+  await syncLazyPassExpiriesAndOverdue({ hostelIds: targetHostels });
+
+  const filter: Record<string, unknown> = {};
+  if (targetHostels) filter.hostelId = { $in: targetHostels };
+  if (query.status) filter.status = query.status;
+  if (query.passType) filter.passType = query.passType;
+
+  const skip = (query.page - 1) * query.limit;
+  const [items, total] = await Promise.all([
+    GatePassModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(query.limit),
+    GatePassModel.countDocuments(filter),
+  ]);
+
+  return {
+    items: items.map((p) => serializeGatePassDto(p, { includeStudentQrToken: false })),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
+}
+
+export async function getApplicableRuleForActor(actor: { userId: string; role: string }) {
+  if (actor.role === 'SECURITY_GUARD') {
+    throw new AppError(
+      403,
+      ERROR_CODES.FORBIDDEN,
+      'Gate pass rules endpoint is not available to guards',
+    );
+  }
+
+  if (actor.role === 'STUDENT') {
+    const alloc = await StudentAllocationModel.findOne({
+      studentId: assertObjectId(actor.userId, 'studentId'),
+      isActive: true,
+    })
+      .select('hostelId')
+      .lean();
+    if (alloc) {
+      return resolveEffectiveRule(alloc.hostelId, null);
+    }
+  } else if (actor.role === 'WARDEN') {
+    const assigned = await getWardenAssignedHostelIds(actor.userId);
+    if (assigned[0]) {
+      return resolveEffectiveRule(assigned[0], null);
+    }
+  }
+
+  const globalRule = await GatePassRuleModel.findOne({ hostelId: null }).lean();
+  if (globalRule) return globalRule;
+  return {
+    hostelId: null,
+    curfewStartTime: '21:30',
+    curfewEndTime: '05:30',
+    maxOutingHours: 12,
+    maxLeaveDays: 15,
+    maxActivePassesPerStudent: 1,
+    exitGraceMinutes: 120,
+    returnGraceMinutes: 15,
+    allowStudentEmergencyBypassCurfew: true,
+    blackoutDates: [],
+  };
+}
+
 export async function approveGatePassByWarden(
   passId: string,
   wardenId: string,

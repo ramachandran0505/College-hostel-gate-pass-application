@@ -782,5 +782,36 @@ describe('CHGPS Phase 3B Gate Pass Engine, QR Crypto & Gate Verification', () =>
     expect(secondWarden.role).toBe('WARDEN');
     // Check unused RoomModel import didn't sneak in? Verify DB untouched
     expect(await RoomModel.countDocuments()).toBeGreaterThan(0);
+
+    // Phase 4 prerequisite routes: warden/history & rules scoping
+    const wardenHistRes = await request(app)
+      .get('/api/v1/gate-passes/warden/history?page=1&limit=10')
+      .set('Authorization', `Bearer ${warden1.accessToken}`);
+    expect(wardenHistRes.status).toBe(200);
+    expect(wardenHistRes.body.data.gatePasses.length).toBeGreaterThanOrEqual(1);
+    expect(wardenHistRes.body.data.gatePasses[0].hostelId).toBe(seeded.hostelId);
+
+    const studentRuleRes = await request(app)
+      .get('/api/v1/gate-passes/rules')
+      .set('Authorization', `Bearer ${student.accessToken}`);
+    expect(studentRuleRes.status).toBe(200);
+    expect(typeof studentRuleRes.body.data.rule.curfewStartTime).toBe('string');
+    expect(studentRuleRes.body.data.rule.maxOutingHours).toBeGreaterThan(0);
+
+    const wardenRuleRes = await request(app)
+      .get('/api/v1/gate-passes/rules')
+      .set('Authorization', `Bearer ${warden1.accessToken}`);
+    expect(wardenRuleRes.status).toBe(200);
+    expect(typeof wardenRuleRes.body.data.rule.curfewStartTime).toBe('string');
+
+    const guardRuleForbidden = await request(app)
+      .get('/api/v1/gate-passes/rules')
+      .set('Authorization', `Bearer ${guard.accessToken}`);
+    expect(guardRuleForbidden.status).toBe(403);
+
+    const guardHistForbidden = await request(app)
+      .get('/api/v1/gate-passes/warden/history')
+      .set('Authorization', `Bearer ${guard.accessToken}`);
+    expect(guardHistForbidden.status).toBe(403);
   });
 });

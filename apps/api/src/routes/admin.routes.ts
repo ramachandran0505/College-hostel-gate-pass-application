@@ -1,4 +1,5 @@
 import {
+  adminAllocationsQuerySchema,
   adminHostelQuerySchema,
   adminReportsQuerySchema,
   adminUsersQuerySchema,
@@ -27,6 +28,7 @@ import {
   createUserByAdmin,
   getAdminReportSummary,
   getGatePassRule,
+  listAllocationsByAdmin,
   listBlocksByHostel,
   listHostels,
   listRoomsByBlock,
@@ -227,6 +229,26 @@ export function createAdminRouter(): Router {
         success: true,
         data: { user },
         meta: { requestId: req.requestId ?? 'req_unknown' },
+      });
+    },
+  );
+
+  router.get(
+    '/allocations',
+    validateQuery(adminAllocationsQuerySchema),
+    async (req: Request, res: Response) => {
+      const result = await listAllocationsByAdmin(
+        req.query as unknown as Parameters<typeof listAllocationsByAdmin>[0],
+      );
+      res.status(200).json({
+        success: true,
+        data: { allocations: result.items },
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          requestId: req.requestId ?? 'req_unknown',
+        },
       });
     },
   );

@@ -1,8 +1,8 @@
 # Project Status — CHGPS
 
 **Last Updated**: 2026-12-31  
-**Active Phase**: Phase 3 — Admin Backend Prerequisites (3A), Gate Pass Engine (3B) & Realtime/Push/Scheduler (3C)  
-**Overall Status**: Phase 3 Complete & Verified — Awaiting Authorization to Begin Phase 4
+**Active Phase**: Phase 4 — Full Android Application & Premium UI/UX  
+**Overall Status**: Phase 4 Complete & Verified — Awaiting Authorization to Begin Phase 5
 
 ---
 
@@ -13,9 +13,9 @@
 | **0 / 0.1** | Requirement Analysis, Architecture & Hardening | **Complete & Pushed** | Approved (`36b1f84`); all 5 policy decisions accepted in `DECISION_LOG.md`. |
 | **1** | Monorepo Foundation, Tooling & Environment Setup | **Complete & Verified** | `packages/shared`, `apps/api`, `apps/mobile` built, tested, & verified on `iqoo` emulator (`docs/PHASE_1_REPORT.md`). |
 | **2** | Database, Auth & Domain Foundation | **Complete & Verified** | Baseline `507335c`: 9 Mongoose models, auth/refresh/rotation, RBAC probes, CLI bootstrap/seed, & Android SecureStore auth shell. |
-| **3** | Admin Backend (3A), Gate Pass Engine (3B) & Realtime/Push/Scheduler (3C) | **Complete & Verified** | `/api/v1/admin/*`, `/api/v1/gate-passes/*`, `/api/v1/me/*`, fail-closed Replica Set transactions, purpose-bound QR crypto, Socket.IO, Push adapter & distributed-lock scheduler verified (`docs/PHASE_3_REPORT.md`). |
-| **4** | Full Android Mobile App (4 Role Experiences) | Not Started | Ready to begin upon user approval; live device FCM verification included in Phase 4. |
-| **5** | QA (Jest, Supertest, Maestro E2E, Security & Perf) | Not Started | — |
+| **3** | Admin Backend (3A), Gate Pass Engine (3B) & Realtime/Push/Scheduler (3C) | **Complete & Verified** | Baseline `8f0bb8f`: `/api/v1/admin/*`, `/api/v1/gate-passes/*`, `/api/v1/me/*`, fail-closed Replica Set transactions, purpose-bound QR crypto, Socket.IO, Push adapter & scheduler (`docs/PHASE_3_REPORT.md`). |
+| **4** | Full Android Mobile App (4 Role Experiences) | **Complete & Verified (Emulator)** | Full Student, Warden, Security Guard & Admin Android app, Campus Slate & Emerald Light/Dark UI, offline SecureStore QR cache, Socket.IO listeners, `expo-camera` permission/lookup UI & `expo-notifications` channels verified on `iqoo` (`docs/PHASE_4_REPORT.md`). Physical device camera & live remote FCM hardware verification remain pending physical device + Firebase config. |
+| **5** | QA (Jest, Supertest, Maestro E2E, Security & Perf) | Not Started | Ready upon user authorization. |
 | **6** | Release Readiness & Academic Handover | Not Started | — |
 
 ---
@@ -40,6 +40,7 @@
 
 ## 3. Next Actions
 
-1. Review [PHASE_3_REPORT.md](file:///Users/flash/Sem-4/CHGPS/docs/PHASE_3_REPORT.md).
-2. Confirm institutional physical emergency/manual safety offline SOP with campus administration if formalized policy text is required prior to release.
-3. Authorize **Phase 4 — Full Android Mobile Application (Student, Warden, Security Guard & Admin UI Flows, Live Socket.IO Listeners & Physical-Device FCM Verification)**.
+1. Review [PHASE_4_REPORT.md](file:///Users/flash/Sem-4/CHGPS/docs/PHASE_4_REPORT.md) and captured Light/Dark & responsive Android emulator screenshots.
+2. Supply Firebase `google-services.json` / EAS `projectId` and attach a physical Android device with Play Services if live remote FCM push & physical rear-camera QR autofocus testing is desired before release.
+3. Confirm institutional physical emergency/manual safety offline SOP with campus administration prior to production rollout.
+4. Authorize **Phase 5 — Full QA, Maestro Automated E2E Flows, Security Audit & Performance Verification**.

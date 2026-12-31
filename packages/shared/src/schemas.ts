@@ -372,6 +372,25 @@ export const wardenOutsideQuerySchema = paginationQuerySchema
   })
   .strict();
 
+export const wardenHistoryQuerySchema = paginationQuerySchema
+  .extend({
+    hostelId: objectIdSchema.optional(),
+    status: z.enum(PASS_STATUSES).optional(),
+    passType: z.enum(PASS_TYPES).optional(),
+  })
+  .strict();
+
+export const adminAllocationsQuerySchema = paginationQuerySchema
+  .extend({
+    hostelId: objectIdSchema.optional(),
+    studentId: objectIdSchema.optional(),
+    activeOnly: z
+      .enum(['true', 'false'])
+      .transform((val) => val === 'true')
+      .optional(),
+  })
+  .strict();
+
 export const guardMovementsQuerySchema = paginationQuerySchema
   .extend({
     scanType: z.enum(SCAN_TYPES).optional(),

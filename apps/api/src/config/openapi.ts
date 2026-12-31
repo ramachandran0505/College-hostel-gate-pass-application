@@ -232,6 +232,12 @@ export const openApiSpec = {
       },
     },
     '/api/v1/admin/allocations': {
+      get: {
+        summary: 'List paginated student allocations',
+        tags: ['Admin'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Allocations list' } },
+      },
       post: {
         summary: 'Allocate student to room atomically inside Replica Set transaction',
         tags: ['Admin'],
@@ -337,6 +343,25 @@ export const openApiSpec = {
         tags: ['GatePasses'],
         security: [{ bearerAuth: [] }],
         responses: { '200': { description: 'Pending queue' } },
+      },
+    },
+    '/api/v1/gate-passes/rules': {
+      get: {
+        summary: 'Read applicable curfew and limit rule for current user',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Applicable gate pass rule' },
+          '403': { description: 'Forbidden for guard' },
+        },
+      },
+    },
+    '/api/v1/gate-passes/warden/history': {
+      get: {
+        summary: 'Historical scoped passes for assigned hostels',
+        tags: ['GatePasses'],
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Scoped pass history' } },
       },
     },
     '/api/v1/gate-passes/warden/outside': {
